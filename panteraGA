@@ -4,7 +4,7 @@
 # segments found in FastGA whole genome alignments between two or more genomes.
 # https://github.com/piosierra/panteraGA  (MIT licence)
 
-pantera_version <- "2.0.0"
+pantera_version <- "2.0.1"
 options(warn = 0)
 
 # In containers (Apptainer/Singularity), /etc/localtime is often a copy of the
@@ -150,7 +150,7 @@ rules_cfg <- list(
   end_gap = 8,            # max gap for a terminal repeat to count as being at the ends
   ltr_min_len = 100,      # min LTR length for an element classified as LTR
   self_rep_min = 20,      # min length of an internal self-match counted in maxTR
-  tandem_frac = 2.5,      # maxTR > length / tandem_frac: element mostly a repeat of itself;
+  self_rep_ratio = 2.5,   # maxTR > length / self_rep_ratio: element mostly a repeat of itself;
   tandem_ltr_max = 100,   #   rejected if it is a LINE, or has an LTR structure and maxTR > this
   line_min_orf = 1600,    # min longest ORF for a LINE
   line_inner_gap = 10,    # LINE: also passes if its self-match is more than this from both ends
@@ -251,7 +251,7 @@ read_pars <- function() {
       "identity2",      "y", 1, "double",    "Identity for clustering, second round, 0.8-1 [0.85]",
       "min_cluster",    "m", 1, "integer",   "Min sequences to build a consensus [3]",
       "max_cluster",    "u", 1, "integer",   "Max sequences per cluster, first round [300]",
-      "min_copies",     "e", 1, "integer",   "Min copies in at least one genome for an element to be accepted [2]",
+      "min_copies",     "e", 1, "integer",   "Min copies in at least one genome for an element without a high or low homology call to be accepted [2]",
       "max_ns",         "n", 1, "double",    "Max fraction of Ns in a segment [0.001]",
       "max_cons_ns",    "c", 1, "double",    "Max fraction of Ns in a final consensus [0.02]",
       "min_polya",      "p", 1, "integer",   "Min length of a 3' tail (polyA or short tandem repeat) [10]",
@@ -530,7 +530,7 @@ parseONEview <- function(genomes) {
           ovall[, Ns := nchar(seq) - nchar(gsub("N", "", seq, ignore.case = TRUE))]
           ovall <- ovall[Ns <= (nchar(seq) * opt$max_ns)]
           lx(paste("Number of valid Ns segments =", nrow(ovall)))
-          ovall[, name := paste0(">", name), .I]
+          ovall[, name := paste0(">", name)]
           # Empty-site overlap: the two flanking alignments overlap on the genome without the insertion
           # (B line: start-match > end-match) by the sequence that is there once and twice in this genome,
           # the target site duplication seen from the empty allele (0: no overlap)
@@ -875,6 +875,9 @@ init_pantera <- function() {
   ## Confirm dependencies are available
   if (!(nchar(Sys.which("mafft")) > 0)) {
     end_pantera("mafft not found")
+  }
+  if (!(nchar(Sys.which("FastGA")) > 0)) {
+    end_pantera("FastGA not found")
   }
   # HMM classifier: HMMER, miniprot, Infernal, TRF, BLAST (dustmasker, makeblastdb, blastn)
   for (tool in c("hmmsearch", "nhmmer", "miniprot", "cmscan", "cmfetch", "cmalign", "trf", "dustmasker",
@@ -2130,7 +2133,7 @@ copy_loci <- function(names, seqs) {
 write_cluster_alignment <- function(alim, cons_name) {
   out <- data.table(name = names(alim), seq = case_flanks(names(alim), alim))
   out[, name := paste0(">", gsub(">", "", name))]
-  wfasta(out, outf("alignments", paste0(substr(make.names(cons_name), 1, 36), ".maf")))
+  wfasta(out, outf("alignments", paste0(make.names(cons_name), ".fa")))
 }
 
 # Aligns one cluster from round 2 and builds its consensus. Returns the consensus
@@ -2360,7 +2363,7 @@ classify_tes <- function() {
     tsd_s    = gsub("_tsdt.*", "", gsub(".*_tsds", "", name)),
     tsd_t    = suppressWarnings(as.numeric(gsub("_gens.*", "", gsub(".*_tsdt", "", name)))),
     gencount = gsub("@@.*", "", gsub(".*_gens", "", name)),
-    aln_file = paste0(substr(make.names(name), 1, 36), ".maf")
+    aln_file = paste0(make.names(name), ".fa")
   )]
   final[, name := paste0(">", opt$lib_name, "_", .I)]
   file <- outf(paste0(opt$lib_name, "-consensi.fa"))
@@ -2452,7 +2455,7 @@ stats_tes <- function(final, genomes) {
   # Classes from homology, before any structure rule: partners are the elements classified here (na_partner_calls)
   cls0 <- data.table(wid = gsub("^>", "", gsub("#.*", "", tes$name)), cls = gsub(".*#", "", tes$name))
   temp <- outf(paste0("temp", make.names(paste0(opt$lib_name, "-consensi.fa"))))
-  dir.create(temp)
+  dir.create(temp, showWarnings = FALSE)
   tmp_tes <- file.path(temp, "tmp-tes")
   lente <- nchar(tes$seq)
   tes$lente <- lente
@@ -2505,13 +2508,12 @@ stats_tes <- function(final, genomes) {
     te_data <- merge(te_data,
                      tes[, c("name", "lente", "orf1", "orf2", "orf3")]
                      [, name := gsub(">", "", name)], by.x = "qseqid", by.y = "name")
-    te_data[, lgap := .(min(qstart, qend, sstart, send) - 1), by = 1:nrow(te_data)]
-    te_data[, rgap := .(lente - max(qstart, qend, sstart, send)), by = 1:nrow(te_data)]
+    te_data[, lgap := pmin(qstart, qend, sstart, send) - 1]
+    te_data[, rgap := lente - pmax(qstart, qend, sstart, send)]
     
-    te_data[, check := ((qend + qstart - lente) / 2) * ((send + sstart - lente) / 2) < 0,
-            by = 1:nrow(te_data)]  ### Is each match at one side of the center?
+    te_data[, check := ((qend + qstart - lente) / 2) * ((send + sstart - lente) / 2) < 0]  ### Is each match at one side of the center?
     te_data <- te_data[check == T]
-    te_data[, check_type := ((qend - qstart) * (send - sstart)) < 0, by = 1:nrow(te_data)]
+    te_data[, check_type := ((qend - qstart) * (send - sstart)) < 0]
     te_data[, tgap := lgap + rgap]
     te_data <- te_data[order(tgap)][, .SD[1], qseqid]
     te_data$type <- "LTR"
@@ -2548,15 +2550,15 @@ stats_tes <- function(final, genomes) {
                          tes[, c("name", "lente", "orf1", "orf2", "orf3", "cluster")]
                          [, name := gsub(">", "", name)], by.x = "sseqid",
                          by.y = "name")
-    te_data_mix[, lqgap := .(min(qstart, qend) - 1), by = .I]
-    te_data_mix[, rqgap := .(lente.x - max(qstart, qend)), by = .I]
-    te_data_mix[, lsgap := .(min(sstart, send) - 1), by = .I]
-    te_data_mix[, rsgap := .(lente.y - max(sstart, send)), by = .I]
+    te_data_mix[, lqgap := pmin(qstart, qend) - 1]
+    te_data_mix[, rqgap := lente.x - pmax(qstart, qend)]
+    te_data_mix[, lsgap := pmin(sstart, send) - 1]
+    te_data_mix[, rsgap := lente.y - pmax(sstart, send)]
     ## Remove dups
-    te_data_mix[, cover := length / min(lente.x, lente.y), by = .I]
+    te_data_mix[, cover := length / pmin(lente.x, lente.y)]
     te_data_dups <- te_data_mix[cover > rules_cfg$dup_cover & pident > rules_cfg$dup_ident &
                                   abs((lente.y - lente.x) / max(lente.y, lente.x)) < rules_cfg$dup_len_diff]
-    te_data_dups[, uname := paste0(c(qseqid, sseqid)[order(c(qseqid, sseqid))], collapse = ""), .I]
+    te_data_dups[, uname := fifelse(qseqid <= sseqid, paste0(qseqid, sseqid), paste0(sseqid, qseqid))]
     te_data_dups <- te_data_dups[order(cluster.x - cluster.y)]
     # Pairs taken in this order; an element is removed only if the one it duplicates stays (removed pairwise, a chain
     # A-B-C lost both A and B: 390 of 755 duplicates in 15 genome sets had no near-identical element left)
@@ -2671,7 +2673,6 @@ stats_tes <- function(final, genomes) {
     # Rules run in order and later ones overwrite earlier ones, so the reason is the
     # last rule that decided.
     tes[, `:=`(pass = F, reason = "no rule accepts it")]
-    tes[, sf := gsub(".*#", "", name), by = .I]
     
     ### Terminal inverted repeats (replaces the old short_tir heuristic).
     # Only checked where BLAST found no structure, or found one away from the ends
@@ -2734,7 +2735,7 @@ stats_tes <- function(final, genomes) {
     tes[unk_loci, `:=`(pass = T, reason = "Unknown: many loci")]
     lx(paste("Unknown elements accepted at more than", rules_cfg$unknown_min_loci, "loci:", sum(unk_loci)))
     # This should go at the end of the filters
-    tes[, TR2 := maxRep > lente / rules_cfg$tandem_frac]
+    tes[, TR2 := maxRep > lente / rules_cfg$self_rep_ratio]
     tes[is.na(TR2), TR2 := F]
     tes[TR2 == T & type == "LTR" & maxRep > rules_cfg$tandem_ltr_max, `:=`(pass = F, reason = "LTR structure, mostly tandem repeat")]
     # Reclassification by TSDs (not where most copies sit in a short tandem repeat: there the TSD length is
@@ -2748,18 +2749,18 @@ stats_tes <- function(final, genomes) {
     tg_ca <- tes[, grepl("#Unknown", name) & substr(seq, 1, 2) == "TG" &
                    substr(seq, lente - 1, lente) == "CA" &
                    tsd_l >= rules_cfg$ltr_tsd_min & tsd_l <= rules_cfg$ltr_tsd_max & tsd_c >= rules_cfg$tgca_tsd_conf &
-                   !(tsd_t >= tsd_cfg$tandem_frac)]
+                   !(fifelse(is.na(tsd_t), 0, tsd_t) >= tsd_cfg$tandem_frac)] %in% TRUE
     tes[tg_ca, `:=`(name = paste0(gsub("#.*", "", name), "#LTR"), pass = T,
                     reason = "Unknown to LTR: TG..CA ends and TSD")]
     lx(paste("Unknown elements reclassified as LTR by TG..CA termini and TSD:", sum(tg_ca)))
     
     tes[grepl("#Unknown", name) & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap, `:=`(name = paste0(gsub("#.*", "", name), "#DNA"), pass = T,
-        reason = "Unknown to DNA: TIRs"), by = .I]
+        reason = "Unknown to DNA: TIRs")]
     tes[grepl("#Unknown", name) & tsd_l >= rules_cfg$ltr_tsd_min & tsd_l <= rules_cfg$ltr_tsd_max &
-        !(tsd_t >= tsd_cfg$tandem_frac) & tsd_c > rules_cfg$unknown_tsd_conf & type == "LTR" &
+        !(fifelse(is.na(tsd_t), 0, tsd_t) >= tsd_cfg$tandem_frac) & tsd_c > rules_cfg$unknown_tsd_conf & type == "LTR" &
         length > rules_cfg$unknown_ltr_min_len &
         lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap & TR2 == F, `:=`(name = paste0(gsub("#.*", "", name), "#LTR"), pass = T,
-        reason = "Unknown to LTR: terminal LTRs and TSD"), by = .I]
+        reason = "Unknown to LTR: terminal LTRs and TSD")]
     # Unknowns that no rule accepted or rejected, with a long ORF and edges confirmed by a TSD (in at least
     # unknown_orf_tsd_conf of the copies, target not in a short tandem repeat): an uncharacterised element with a
     # coding region, not noise. orf1 is in nucleotides. In the 14 genome sets of patch 9, 11 such elements: 8 in
@@ -2893,7 +2894,11 @@ stats_tes <- function(final, genomes) {
   tes[, work_id := gsub("#.*", "", name)]
   gtab <- rbindlist(lapply(tes$gencount, function(x) {getgenomes(x, genomes)}))
   gmax <- apply(gtab, 1, max)
-  tes[gmax < opt$min_copies, `:=`(pass = F, reason = "too few copies in every genome (-e)")]
+  # -e guards against noise (single-copy structural variants, gene duplications). Elements with a high or low
+  # homology call are exempt: in D. melanogaster (5 genomes) the rule rejected 12 elements with a high call, each one
+  # copy per genome at 2-4 loci, 11 of them curated families (roo, BEL-5, gtwin, micropia, invader3...).
+  few_copies <- gmax < opt$min_copies & !(tes$hom_confidence %in% c("high", "low"))
+  tes[few_copies, `:=`(pass = F, reason = "too few copies in every genome (-e)")]
   ## Contained elements: an element covered over most of its length, at high identity, by one hit of a longer
   ## accepted LINE, LTR, PLE or RC element is redundant: it takes the container's class and is rejected ("contained
   ## in"), whether it was accepted or not ("no rule accepts it"); other reasons for rejection (Ns, copies, tandem)
@@ -2946,7 +2951,7 @@ stats_tes <- function(final, genomes) {
   for (k in seq_len(nrow(tes))) {
     old_aln <- outf("alignments", tes$aln_file[k])
     if (file.exists(old_aln)) {
-      new_aln <- outf("alignments", paste0(make.names(tes$name[k]), ".maf"))
+      new_aln <- outf("alignments", paste0(make.names(tes$name[k]), ".fa"))
       file.rename(old_aln, new_aln)
       if (isTRUE(tes$flipped[k])) rc_alignment(new_aln)   # match the library orientation
     }
@@ -3004,7 +3009,7 @@ produce_annotation <- function() {
   lx("Obtaining annotations")
   lib_fa <- outf(paste0(opt$lib_name, "-pantera-final.fa"))
   db <- outf("anno", "pan")
-  dir.create(outf("anno"))
+  dir.create(outf("anno"), showWarnings = FALSE)
   system(paste0("makeblastdb -in ", shQuote(outf("pantera_lib_0.fa")), " -out ", shQuote(db),
                 " -dbtype nucl 1> /dev/null"))
   te_data <- fread(cmd= paste0("blastn -query ", shQuote(lib_fa), " -db ", shQuote(db),
@@ -3027,7 +3032,7 @@ produce_annotation <- function() {
   annotations[,chr:=gsub(":.*","",gsub(".*#","",V2))]
   annotations[,start:=gsub("-.*","",gsub(".*:","",V2))]
   annotations[,end:=gsub(".*-","",V2)]
-  dir.create(outf("annotations"))
+  dir.create(outf("annotations"), showWarnings = FALSE)
   lapply(unique(annotations$gen), function(x) {fwrite(annotations[gen==x,c("chr","start","end", "names")], outf("annotations", paste0(x, ".bed")), col.names = F, sep ="\t")})
   unlink(outf("anno"), recursive=TRUE)
 }

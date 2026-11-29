@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.0.1]
+
+### Changed
+- `-e` (min copies in at least one genome) no longer applies to elements with a high or low homology call; weak calls and elements without a call keep it, and the later rejection rules still apply to all. In D. melanogaster (5 genomes) `-e 2` rejected 12 elements with a high call, each one copy per genome at 2-4 loci (roo, BEL-5, gtwin, micropia, invader3, 297, flea/Blastopia, FB): 9 are now accepted, 3 I-Jockey elements are rejected as contained in longer ones. Accepted elements 107 -> 116, the same library as `-e 1`. No other genome set of the structural review changes (`-e` rejected nothing in the two-genome sets).
+- Alignment files in `alignments/` have the extension `.fa` (they are aligned FASTA; `.maf` suggested UCSC MAF). Their names during the run are no longer cut to 36 characters, which could make two clusters share a file.
+
+### Fixed
+- FastGA is checked at the start like the other tools (a missing FastGA showed only as "FastGA failed ... exit status 127" after three attempts).
+- `scripts/compare_runs.sh` read no processing time from two-genome logs ("Processing 1 alignment").
+- Rules that use the tandem-target fraction of the TSD treat a missing value as 0 in all five places (two did not; no run was affected).
+- No R warnings when re-running into an existing output folder.
+
+### Other
+- Row-wise data.table groupings on the BLAST tables replaced by vectorised expressions (same results on the 15 genome sets and the test data); `rules_cfg$tandem_frac` renamed `self_rep_ratio` (a length ratio, unlike `tsd_cfg$tandem_frac`, a fraction of copies); an unused column removed.
+- Recipe: `r-codetools` removed (not used).
+- README: stats file column legend, the full LINE rule, `-N` notes, container example, citation.
+
 ## [2.0.0]
 
 ### Summary

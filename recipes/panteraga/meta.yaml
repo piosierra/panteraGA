@@ -1,5 +1,5 @@
 {% set name = "panteraga" %}
-{% set version = "2.0.0" %}
+{% set version = "2.0.1" %}
 
 package:
   name: {{ name }}
@@ -7,6 +7,7 @@ package:
 
 source:
   - url: https://github.com/piosierra/panteraGA/archive/refs/tags/v{{ version }}.tar.gz
+    # Placeholder: the tag tarball contains this recipe, so its sha256 goes only into the bioconda-recipes copy
     sha256: FILL_SHA256_OF_THE_GITHUB_TARBALL
   # HMM classifier libraries pantera_hmm_v2 (CC0), doi:10.5281/zenodo.24543291
   - url: https://zenodo.org/records/24543291/files/pantera_hmm_v2.tar.gz
@@ -23,7 +24,6 @@ requirements:
   run:
     - r-base >=4.1
     - r-getopt
-    - r-codetools
     - r-ape
     - r-stringi
     - r-data.table

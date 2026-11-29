@@ -22,16 +22,16 @@ This installs panteraGA with all its dependencies (FastGA, FasTAN, alntools, BLA
 Every bioconda package is also available as a container from [BioContainers](https://biocontainers.pro). Find the current tag at [quay.io/repository/biocontainers/panteraga](https://quay.io/repository/biocontainers/panteraga?tab=tags), then:
 
 ```bash
-singularity pull panteraga.sif docker://quay.io/biocontainers/panteraga:1.4.0--hdfd78af_0
+singularity pull panteraga.sif docker://quay.io/biocontainers/panteraga:<tag>
 singularity exec panteraga.sif panteraGA -V
-singularity exec panteraGA.sif panteraGA -g genomes.txt -b mylib -o out
+singularity exec panteraga.sif panteraGA -g genomes.txt -b mylib -o out
 ```
 
 ### From source
 
 Cloning the repository is only needed for development. The HMM libraries of the classifier are not stored in git: download `pantera_hmm_v2.tar.gz` (51 MB, [doi:10.5281/zenodo.24543291](https://doi.org/10.5281/zenodo.24543291)) and unpack it as `model/hmm/` (`curl -LO https://zenodo.org/records/24543291/files/pantera_hmm_v2.tar.gz && tar -xzf pantera_hmm_v2.tar.gz && mv pantera_hmm_v2 model/hmm`). The optional host-protein part (Swiss-Prot host proteins, flag `host_protein`, needs DIAMOND) is not in the archive: `bash model/hmm/host_build/build_host_part.sh model/hmm` builds it (see the library's README). The dependencies listed in [`recipes/panteraga/meta.yaml`](recipes/panteraga/meta.yaml) must be on the `PATH`.
 
-panteraGA reads the classifier (`scripts/pantera_classify.R`) and its label map (`model/label_map.tsv`) from its own folder, and the HMM libraries from `model/hmm/` next to the script, or in the folder given by the `PANTERA_HOME` environment variable. `scripts/test_classifier.sh <library folder>` checks the classifier against an exact expected output.
+panteraGA reads the classifier (`scripts/pantera_classify.R`) and its label map (`model/label_map.tsv`) from its own folder, and the HMM libraries from `model/hmm/` next to the script, or in the folder given by the `PANTERA_HOME` environment variable. `scripts/test_classifier.sh <library folder>` checks the classifier against an exact expected output (`test/` is in the repository, not in the release tarball).
 
 ## Usage
 
@@ -56,7 +56,7 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-y, --identity2` | 0.85 | Identity for clustering, second round (0.8 to 1) |
 | `-m, --min_cluster` | 3 | Min sequences to build a consensus |
 | `-u, --max_cluster` | 300 | Max sequences per cluster, first round (the second round uses 1000) |
-| `-e, --min_copies` | 2 | Min copies in at least one genome for an element to be accepted |
+| `-e, --min_copies` | 2 | Min copies in at least one genome for an element to be accepted. Elements with a high or low homology call are exempt |
 | `-n, --max_ns` | 0.001 | Max fraction of Ns in a segment |
 | `-c, --max_cons_ns` | 0.02 | Max fraction of Ns in a final consensus |
 | `-p, --min_polya` | 10 | Min length of a 3' tail (polyA or short tandem repeat, unit 1-6 bp) |
@@ -66,7 +66,7 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-z, --anno_identity` | 0.80 | Min identity of a hit, and min length ratio hit/element, for genome annotation |
 | `-I, --align_iterations` | 1000 | Max mafft refinement iterations (L-INS-i) for clusters of fewer than 100 sequences shorter than 3 kb; 1000 is what mafft `--auto` uses. `-I 2` is somewhat faster (about 10% of the processing time in a test with ~600 elements) but changes some consensi: in that test about 20% differed slightly and a few short elements were gained or lost |
 | `-r, --seed` | 1 | Random seed for the TIR test. The same data and seed give identical results, whatever `-T` |
-| `-N, --no_tandem_mask` | | Do not mask tandem arrays before aligning. By default the tandem arrays of each genome, found with [FasTAN](https://github.com/thegenemyers/FASTAN), are soft masked before aligning (`FastGA -M`): much faster with genomes rich in satellites, with almost the same segments (see [Tandem masking](#tandem-masking)). The genome databases and masks are written to `tandem/` in the output folder, and kept with `-k` or `-d`. `-t, --tandem_mask` is still accepted and does nothing |
+| `-N, --no_tandem_mask` | | Do not mask tandem arrays before aligning. By default the tandem arrays of each genome, found with [FasTAN](https://github.com/thegenemyers/FASTAN), are soft masked before aligning (`FastGA -M`): much faster with genomes rich in satellites, with almost the same segments (see [Tandem masking](#tandem-masking)). The genome databases and masks are written to `tandem/` in the output folder, and kept with `-k` or `-d`. `-t, --tandem_mask` is still accepted and does nothing (an error together with `-N`). With `-N`, FastGA writes the genome databases and indexes next to each genome file, so its folder must be writable |
 | `-w, --tandem_min_len` | 1000 | Min length of the tandem arrays masked, in bp. Shorter arrays add little alignment time, but are found inside some TEs (e.g. in LTRs), whose copies masking can lose. `0` masks them all |
 | `-k, --keep_alignments` | | Keep the FastGA alignments, named after the two genomes (`<genome1>_<genome2>.1aln`). A run reuses the alignments it finds in its output folder, including ones named `pantera<n>.1aln` by earlier versions |
 | `-d, --debug` | | Keep intermediate files (all segments in `pantera_lib_0.fa`, the loop 1 output in `segments_candidates.fa`, `loop_1/`, `loop_2/`, the consensi before classification, the classifier's per-chunk tool outputs in `hmm_classifier/`), and write the loop 2 timing files (`loop2_window_timing.tsv`, `loop2_mafft_timing.tsv`; summarise them with `scripts/loop2_timing_summary.R`) |
@@ -82,14 +82,42 @@ In the output folder:
 |---|---|
 | `mylib-pantera-final.fa` | The library: the TE consensus sequences accepted by the structural checks |
 | `mylib-pantera-rejected.fa` | The consensus sequences rejected by the checks |
-| `mylib-pantera-final.stats.tsv` | Per element, accepted or rejected: length, class, `pass` and the `reason` (the rule that accepted or rejected it), cluster size (`cluster_size`, copies) and `loci` (copies of the same insertion in several genomes count once), TSD, terminal repeats, tails, copies per genome... |
-| `alignments/` | The alignment (`.maf`) behind each consensus, named as the element. Each copy shows its flanks in lowercase and the insertion in uppercase |
+| `mylib-pantera-final.stats.tsv` | One row per element, accepted or rejected: why, homology, TSD, structure, copies per genome ([Stats file](#stats-file)) |
+| `alignments/` | The alignment behind each consensus (aligned FASTA, `.fa`), named as the element. Each copy shows its flanks in lowercase and the insertion in uppercase |
 | `annotations/` | A BED file per genome with the copies of each accepted element |
 | `pantera.log` | Log of the run |
 
 Unless `-N` is given, `tandem/` holds the genome databases (`.1gdb`), the tandem arrays found by FasTAN (`<genome>_tan.1ano`) and the ones masked, at least `-w` bp long (`<genome>_tan<w>.1ano`), when kept with `-k` or `-d`. The alignments refer to the databases, so keep them together.
 
 Elements are named `<class>_<n>-<lib_name>#<class>`, numbered by length within each class (accepted and rejected elements share the numbering).
+
+### Stats file
+
+One row per element, accepted or rejected (duplicates removed before the stats are not in it). The class is the part of `name` after `#` (there is no class column).
+
+| Column | Content |
+|---|---|
+| `name` | Element name, `<class>_<n>-<lib_name>#<class>` |
+| `TE_len` | Length (bp) |
+| `pass` | TRUE: in the library (`-final.fa`); FALSE: rejected (`-rejected.fa`) |
+| `reason` | The rule that accepted or rejected it (see [Classification](#classification) and below) |
+| `homology_*` | Homology call of the classifier ([below](#classification)) |
+| `cluster_size` | Copies (segments) behind the consensus |
+| `loci` | Insertion sites: copies of the same insertion in several genomes count once |
+| `TSD_*` | Target site duplication ([below](#element-edges-tsds-and-partners)) |
+| `gen_count` | Genomes with at least one copy |
+| `struct_type` | Terminal structure found by the self-alignment: `LTR` (direct terminal repeats) or `TIR` (inverted); empty if none |
+| `struct_len` | Length of that terminal repeat (bp; 0 if none) |
+| `left_gap`, `right_gap` | Distance (bp) from the terminal repeat to the start and to the end of the element |
+| `polyA`, `tail3_motif`, `tail3_len`, `tail5_motif`, `tail5_len` | Tails ([below](#element-edges-tsds-and-partners)) |
+| `tr3_relatives` | Shorter elements of the run that match this one's 3' end (5'-truncated copies of a LINE) |
+| `fragment_of` | The longer LINE or PLE whose 3' end this element is, if any |
+| `orientation` | How the element was oriented: `protein`, `container`, `tail` or `ORF` |
+| `partner`, `partner_type`, `partner_ident` | Element whose termini this one shares ([below](#element-edges-tsds-and-partners)) |
+| `orf1`, `orf2`, `orf3` | The three longest ORFs (nt) |
+| `maxTR` | Longest internal self-match of the element (bp, at least 20): a LINE, or an element with terminal direct repeats and `maxTR` over 100, is rejected when `maxTR` is over 40% of its length ("mostly a repeat of itself", "mostly tandem repeat") |
+| `Ns` | Number of N bases |
+| one column per genome | Copies in that genome (column named as the genome file) |
 
 ## Classification
 
@@ -134,7 +162,7 @@ The homology call is not changed by structure, except to refine it (superfamily,
 
 Elements are oriented by the strand of their protein call; without one, as the longer element (with a protein call) whose 3' end they match, if any (solo LTRs, 5'-truncated LINE copies); otherwise by their longest ORF. The stats column `orientation` says which: `protein`, `container` (turned to the longer element's strand), `tail` (a SINE turned so that its tail is 3') or `ORF` (including fragments already on their container's strand).
 
-Tails (stats `tail3_motif`, `tail3_len`, `tail5_motif`, `tail5_len`; `polyA` is TRUE when either is an A tail) are short tandem repeats (unit 1-6 bp, polyA = unit 1) of at least `-p` bp ending within 10 bp of an end. A LINE needs a long ORF and a tail at its 3' end (or no terminal repeat). SINEs come only from the classifier's SINE models; a SINE with its tail only at the 5' end is turned (`orientation` `tail`). Elements contained in a longer accepted LINE, LTR, PLE or RC element (one hit over 98% of the element at 98% identity, tails excluded), and Unknowns that are 3' fragments of an accepted LINE or PLE (90% at 90%), take the container's class and are rejected ("contained in"). Elements with no homology call that the classifier flags both `tandem` and `low_complexity` are microsatellites: class `Simple_repeat`, rejected ("microsatellite"). Elements of any class with a high or low homology call (protein, TIR end models, end partner, Helitron or SINE models) are accepted on that call when no structure rule accepts them (`reason` "<class>: <evidence> call"): the structure rules (a long ORF and a tail for LINEs, terminal LTRs, TIRs, SINE length...) decide only for weak calls and Unknowns, and the rejection rules still apply. An element whose ends are those of a known DNA transposon (`homology_ends`) but whose call is another class (e.g. a reverse transcriptase inside) is a non-autonomous DNA transposon of that superfamily: class `DNA/<superfamily>-NA`, with the inner class named in `reason`. Non-autonomous elements found by shared termini (`partner_type` `NA_low`) are accepted too. The `-NA` LTR elements with terminal LTRs of their own are then partners for solo-LTR calls, so that solo LTRs of non-autonomous LTR elements are rejected as such.
+Tails (stats `tail3_motif`, `tail3_len`, `tail5_motif`, `tail5_len`; `polyA` is TRUE when either is an A tail) are short tandem repeats (unit 1-6 bp, polyA = unit 1) of at least `-p` bp ending within 10 bp of an end. A LINE needs a long ORF and one of: a tail at its 3' end, no terminal repeat, a self-match more than 10 bp from both ends, or shorter elements of the run that match its 3' end (`tr3_relatives`). SINEs come only from the classifier's SINE models; a SINE with its tail only at the 5' end is turned (`orientation` `tail`). Elements contained in a longer accepted LINE, LTR, PLE or RC element (one hit over 98% of the element at 98% identity, tails excluded), and Unknowns that are 3' fragments of an accepted LINE or PLE (90% at 90%), take the container's class and are rejected ("contained in"). Elements with no homology call that the classifier flags both `tandem` and `low_complexity` are microsatellites: class `Simple_repeat`, rejected ("microsatellite"). Elements of any class with a high or low homology call (protein, TIR end models, end partner, Helitron or SINE models) are accepted on that call when no structure rule accepts them (`reason` "<class>: <evidence> call"): the structure rules (a long ORF and a tail for LINEs, terminal LTRs, TIRs, SINE length...) decide only for weak calls and Unknowns, and the rejection rules still apply. An element whose ends are those of a known DNA transposon (`homology_ends`) but whose call is another class (e.g. a reverse transcriptase inside) is a non-autonomous DNA transposon of that superfamily: class `DNA/<superfamily>-NA`, with the inner class named in `reason`. Non-autonomous elements found by shared termini (`partner_type` `NA_low`) are accepted too. The `-NA` LTR elements with terminal LTRs of their own are then partners for solo-LTR calls, so that solo LTRs of non-autonomous LTR elements are rejected as such.
 
 TSD and partner columns of the stats file:
 
@@ -160,7 +188,7 @@ In a test with the two haplotypes of gorilla chromosome 22 (T2T, 59 Mb, 36% in t
 
 ## Citation
 
-SOON?
+Manuscript in preparation. Please cite this repository (with the version used) and the HMM libraries of the classifier, pantera_hmm_v2: doi:[10.5281/zenodo.24543291](https://doi.org/10.5281/zenodo.24543291).
 
 The HMM libraries of the classifier, pantera_hmm_v2: doi:[10.5281/zenodo.24543291](https://doi.org/10.5281/zenodo.24543291) (all versions: doi:[10.5281/zenodo.24543290](https://doi.org/10.5281/zenodo.24543290)) (up to 1.4.1, the XGBoost classification model: doi:[10.5281/zenodo.22990589](https://doi.org/10.5281/zenodo.22990589))
 
