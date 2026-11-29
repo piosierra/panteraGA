@@ -24,6 +24,9 @@ No 2.0.1 was released; its changes are part of 2.1.0 (listed after the clusterin
 - `-R, --replay <folder>`: start at loop 2 with `loop2_clusters.tsv`, `segments_candidates.fa` and `all_segments_flanks.tsv` of an earlier run made with `-d` (same genome list and options; another output folder). The genome alignments and loop 1 are skipped. The test data give a byte-identical library and stats file when replayed.
 - With `-d`: `loop1_clusters.tsv` and `loop2_clusters.tsv` (columns `name` segment, `clus` cluster number, `n` segments in the cluster).
 
+### Changed (speed)
+- Orientation by a longer element (`orient_by_container`): one BLAST of the elements not oriented by a protein call against those oriented by one (with `-dbsize` of the whole library, so e-values are those of the all-against-all search), instead of an all-against-all BLAST of the library; only such pairs can turn an element. On *Bombina variegata* (2,239 consensi) 108 CPU s instead of about 16,900, the same qualifying hits (152) and containers (51); this search took 52 min of an 8 h 17 min run.
+
 ### Changed (outputs)
 - `loop2_window_timing.tsv` is no longer written; `loop2_mafft_timing.tsv` lost its columns `win_start`, `win_end` and `set`. `scripts/loop2_timing_summary.R` reads only `loop2_mafft_timing.tsv`.
 - Dependencies: `mmseqs2` (>= 15) added; `cd-hit` and `r-codetools` removed.

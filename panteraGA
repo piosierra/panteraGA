@@ -1997,20 +1997,25 @@ na_partner_calls <- function(hits, el, unk, partners) {
 ## (6 solo LTRs and a Jockey 3' end called SINE), and their containers had the RepBase strand. The container must
 ## be oriented by its protein call: oriented by its longest ORF, it is itself on a random strand (in human HG002, an
 ## AluY was turned by a longer Alu consensus). tes: name, seq (already oriented), lente, orientation, flipped.
-## Returns tes with seq, orientation and flipped updated. One all-against-all BLAST, with the settings of the
-## structure BLAST in stats_tes.
+## Returns tes with seq, orientation and flipped updated. One BLAST, with the settings of the structure BLAST in
+## stats_tes, of the elements not oriented by a protein call (queries) against those oriented by one (database):
+## only such pairs can turn an element. -dbsize is the length of all elements, as in an all-against-all search.
+## On Bombina variegata (2,239 consensi, 909 oriented by protein) it took 108 CPU s instead of about 16,900 (the
+## all-against-all search, 52 min of an 8 h run), with the same 152 qualifying hits and the same containers.
 
 orient_by_container <- function(tes, temp) {
   cand <- tes$orientation != "protein"
-  if (!any(cand)) return(tes)
-  f <- file.path(temp, "tmp-orient")
-  wfasta(tes[, .(paste0(">", sub("^>", "", gsub("#.*", "", name))), seq)], f)
-  system(paste0("makeblastdb -in ", shQuote(f), " -dbtype nucl 1> /dev/null"))
-  h <- fread(cmd = paste0("blastn -query ", shQuote(f), " -db ", shQuote(f), " -task blastn -num_threads ",
-                          opt$threads, " -mt_mode 1",
+  if (!any(cand) || all(cand)) return(tes)
+  fq <- file.path(temp, "tmp-orient-q")
+  fd <- file.path(temp, "tmp-orient-db")
+  wfasta(tes[cand, .(paste0(">", sub("^>", "", gsub("#.*", "", name))), seq)], fq)
+  wfasta(tes[!cand, .(paste0(">", sub("^>", "", gsub("#.*", "", name))), seq)], fd)
+  system(paste0("makeblastdb -in ", shQuote(fd), " -dbtype nucl 1> /dev/null"))
+  h <- fread(cmd = paste0("blastn -query ", shQuote(fq), " -db ", shQuote(fd), " -task blastn -num_threads ",
+                          opt$threads, " -mt_mode 1", " -dbsize ", format(sum(nchar(tes$seq)), scientific = FALSE),
                           " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"),
              header = FALSE)
-  unlink(paste0(f, c("", ".nhr", ".nin", ".nsq", ".ndb", ".not", ".ntf", ".nto", ".njs")))
+  unlink(c(fq, paste0(fd, c("", ".nhr", ".nin", ".nsq", ".ndb", ".not", ".ntf", ".nto", ".njs"))))
   if (nrow(h) == 0) return(tes)
   setnames(h, c("q", "s", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart", "send", "evalue",
                 "bitscore"))
