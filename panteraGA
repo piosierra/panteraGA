@@ -265,6 +265,7 @@ read_pars <- function() {
       "no_tandem_mask", "N", 0, "logical",   "Do not mask tandem arrays before aligning (masking is the default; faster with satellite-rich genomes)",
       "tandem_min_len", "w", 1, "integer",   "Min length of the tandem arrays masked, in bp; 0 masks them all [1000]",
       "keep_alignments","k", 0, "logical",   "Keep the FastGA alignments (.1aln)",
+      "annotate",       "A", 0, "logical",   "Write a BED file per genome with the copies of each accepted element (annotations/); slow with large genomes",
       "debug",          "d", 0, "logical",   "Keep intermediate files",
       "verbose",        "v", 0, "logical",   "Show log messages on screen",
       "version",        "V", 0, "logical",   "Show the version and exit",
@@ -403,6 +404,10 @@ read_pars <- function() {
 
   if (is.null(opt$keep_alignments)) {
     opt$keep_alignments <- FALSE
+  }
+
+  if (is.null(opt$annotate)) {
+    opt$annotate <- FALSE
   }
 
   if (is.null(opt$debug)) {
@@ -946,6 +951,7 @@ init_pantera <- function() {
              if (opt$tandem_min_len > 0) paste(opt$tandem_min_len, "bp") else "all"))
   }
   lx(paste("Keep alignments:", opt$keep_alignments))
+  lx(paste("Genome annotation (-A):", opt$annotate))
   lx(paste("Debug (keep intermediates):", opt$debug))
   lx(paste("Random seed:", opt$seed))
   lx(paste("mafft iterations for small clusters:", opt$align_iterations))
@@ -3119,9 +3125,13 @@ invisible(tryCatch({final <- classify_tes()}, error = function(err) {
 invisible(tryCatch({stats_tes(final, genomes)}, error = function(err) {
   end_pantera(paste("Error Stats ->",geterrmessage()))
 }))
-invisible(tryCatch({produce_annotation()}, error = function(err) {
-  end_pantera(paste("Error Annotation ->",geterrmessage()))
-}))
+# Genome annotation only with -A: a blastn of the library against every segment, the slowest step with large
+# genomes (3 h 44 min of 8 h 17 min for a 10 Gb amphibian)
+if (opt$annotate) {
+  invisible(tryCatch({produce_annotation()}, error = function(err) {
+    end_pantera(paste("Error Annotation ->",geterrmessage()))
+  }))
+}
 if (opt$debug == FALSE) {
   invisible(tryCatch({cleanup()}, error = function(err) {
     end_pantera(paste("Error cleaning up ->",geterrmessage()))

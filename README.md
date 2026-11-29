@@ -68,6 +68,7 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-r, --seed` | 1 | Random seed for the TIR test. The same data and seed give identical results, whatever `-T` |
 | `-N, --no_tandem_mask` | | Do not mask tandem arrays before aligning. By default the tandem arrays of each genome, found with [FasTAN](https://github.com/thegenemyers/FASTAN), are soft masked before aligning (`FastGA -M`): much faster with genomes rich in satellites, with almost the same segments (see [Tandem masking](#tandem-masking)). The genome databases and masks are written to `tandem/` in the output folder, and kept with `-k` or `-d`. `-t, --tandem_mask` is still accepted and does nothing (an error together with `-N`). With `-N`, FastGA writes the genome databases and indexes next to each genome file, so its folder must be writable |
 | `-w, --tandem_min_len` | 1000 | Min length of the tandem arrays masked, in bp. Shorter arrays add little alignment time, but are found inside some TEs (e.g. in LTRs), whose copies masking can lose. `0` masks them all |
+| `-A, --annotate` | | Write `annotations/`, a BED file per genome with the copies of each accepted element. Off by default: it is a blastn of the library against every segment, the slowest step with large genomes. BLAST reports at most 500 copies per element, so families with more copies are only partly annotated |
 | `-k, --keep_alignments` | | Keep the FastGA alignments, named after the two genomes (`<genome1>_<genome2>.1aln`). A run reuses the alignments it finds in its output folder, including ones named `pantera<n>.1aln` by earlier versions |
 | `-d, --debug` | | Keep intermediate files (all segments in `pantera_lib_0.fa`, the loop 1 output in `segments_candidates.fa`, `loop_1/`, `loop_2/`, the consensi before classification, the classifier's per-chunk tool outputs in `hmm_classifier/`), and write the loop 2 timing files (`loop2_window_timing.tsv`, `loop2_mafft_timing.tsv`; summarise them with `scripts/loop2_timing_summary.R`) |
 | `-v, --verbose` | | Show log messages on screen |
@@ -84,7 +85,7 @@ In the output folder:
 | `mylib-pantera-rejected.fa` | The consensus sequences rejected by the checks |
 | `mylib-pantera-final.stats.tsv` | One row per element, accepted or rejected: why, homology, TSD, structure, copies per genome ([Stats file](#stats-file)) |
 | `alignments/` | The alignment behind each consensus (aligned FASTA, `.fa`), named as the element. Each copy shows its flanks in lowercase and the insertion in uppercase |
-| `annotations/` | A BED file per genome with the copies of each accepted element |
+| `annotations/` | Only with `-A`: a BED file per genome with the copies of each accepted element |
 | `pantera.log` | Log of the run |
 
 Unless `-N` is given, `tandem/` holds the genome databases (`.1gdb`), the tandem arrays found by FasTAN (`<genome>_tan.1ano`) and the ones masked, at least `-w` bp long (`<genome>_tan<w>.1ano`), when kept with `-k` or `-d`. The alignments refer to the databases, so keep them together.

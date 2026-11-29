@@ -3,6 +3,7 @@
 ## [2.0.1]
 
 ### Changed
+- The genome annotation (`annotations/`, a BED file per genome) is written only with the new option `-A, --annotate`. It is a blastn of the library against every segment and was the slowest step with large genomes: 3 h 44 min of an 8 h 17 min run on a 10 Gb amphibian genome (*Bombina variegata*), 3-5 min of a 1-2 h run on zebrafish. The results are unchanged when `-A` is given.
 - `-e` (min copies in at least one genome) no longer applies to elements with a high or low homology call; weak calls and elements without a call keep it, and the later rejection rules still apply to all. In D. melanogaster (5 genomes) `-e 2` rejected 12 elements with a high call, each one copy per genome at 2-4 loci (roo, BEL-5, gtwin, micropia, invader3, 297, flea/Blastopia, FB): 9 are now accepted, 3 I-Jockey elements are rejected as contained in longer ones. Accepted elements 107 -> 116, the same library as `-e 1`. No other genome set of the structural review changes (`-e` rejected nothing in the two-genome sets).
 - Alignment files in `alignments/` have the extension `.fa` (they are aligned FASTA; `.maf` suggested UCSC MAF). Their names during the run are no longer cut to 36 characters, which could make two clusters share a file.
 
