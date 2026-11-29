@@ -15,7 +15,7 @@ conda create -n pantera -c conda-forge -c bioconda panteraga
 conda activate pantera
 ```
 
-This installs panteraGA with all its dependencies (FastGA, FasTAN, alntools, BLAST, MAFFT, CD-HIT, HMMER, miniprot, Infernal, TRF and the R packages) and the HMM libraries of the classifier.
+This installs panteraGA with all its dependencies (FastGA, FasTAN, alntools, BLAST, MAFFT, MMseqs2, HMMER, miniprot, Infernal, TRF and the R packages) and the HMM libraries of the classifier.
 
 ### Containers
 
@@ -52,10 +52,9 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-T, --threads` | 8 (or the number of cores, if fewer) | Threads |
 | `-s, --min_size` | 50 | Min length of a polymorphic insertion, without flanks |
 | `-l, --max_size` | 30000 | Max length of a polymorphic insertion, without flanks |
-| `-i, --identity1` | 0.90 | Identity for clustering, first round (0.8 to 1) |
-| `-y, --identity2` | 0.85 | Identity for clustering, second round (0.8 to 1) |
+| `-i, --identity1` | 0.90 | Min identity for clustering, first round (0.8 to 1). Each round is one MMseqs2 linclust run over all its segments, both strands, with 80% coverage of both sequences |
+| `-y, --identity2` | 0.85 | Min identity for clustering, second round (0.8 to 1) |
 | `-m, --min_cluster` | 3 | Min sequences to build a consensus |
-| `-u, --max_cluster` | 300 | Max sequences per cluster, first round (the second round uses 1000) |
 | `-e, --min_copies` | 2 | Min copies in at least one genome for an element to be accepted. Elements with a high or low homology call are exempt |
 | `-n, --max_ns` | 0.001 | Max fraction of Ns in a segment |
 | `-c, --max_cons_ns` | 0.02 | Max fraction of Ns in a final consensus |
@@ -64,13 +63,13 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-q, --flank_quantile` | 0.05 | Without `-f`: fraction of segments with the shortest flanks to discard |
 | `-a, --anno_coverage` | 0.80 | Min fraction of an element covered by a hit, for genome annotation |
 | `-z, --anno_identity` | 0.80 | Min identity of a hit, and min length ratio hit/element, for genome annotation |
-| `-I, --align_iterations` | 1000 | Max mafft refinement iterations (L-INS-i) for clusters of fewer than 100 sequences shorter than 3 kb; 1000 is what mafft `--auto` uses. `-I 2` is somewhat faster (about 10% of the processing time in a test with ~600 elements) but changes some consensi: in that test about 20% differed slightly and a few short elements were gained or lost |
 | `-r, --seed` | 1 | Random seed for the TIR test. The same data and seed give identical results, whatever `-T` |
 | `-N, --no_tandem_mask` | | Do not mask tandem arrays before aligning. By default the tandem arrays of each genome, found with [FasTAN](https://github.com/thegenemyers/FASTAN), are soft masked before aligning (`FastGA -M`): much faster with genomes rich in satellites, with almost the same segments (see [Tandem masking](#tandem-masking)). The genome databases and masks are written to `tandem/` in the output folder, and kept with `-k` or `-d`. `-t, --tandem_mask` is still accepted and does nothing (an error together with `-N`). With `-N`, FastGA writes the genome databases and indexes next to each genome file, so its folder must be writable |
 | `-w, --tandem_min_len` | 1000 | Min length of the tandem arrays masked, in bp. Shorter arrays add little alignment time, but are found inside some TEs (e.g. in LTRs), whose copies masking can lose. `0` masks them all |
 | `-A, --annotate` | | Write `annotations/`, a BED file per genome with the copies of each accepted element. Off by default: it is a blastn of the library against every segment, the slowest step with large genomes. BLAST reports at most 500 copies per element, so families with more copies are only partly annotated |
 | `-k, --keep_alignments` | | Keep the FastGA alignments, named after the two genomes (`<genome1>_<genome2>.1aln`). A run reuses the alignments it finds in its output folder, including ones named `pantera<n>.1aln` by earlier versions |
-| `-d, --debug` | | Keep intermediate files (all segments in `pantera_lib_0.fa`, the loop 1 output in `segments_candidates.fa`, `loop_1/`, `loop_2/`, the consensi before classification, the classifier's per-chunk tool outputs in `hmm_classifier/`), and write the loop 2 timing files (`loop2_window_timing.tsv`, `loop2_mafft_timing.tsv`; summarise them with `scripts/loop2_timing_summary.R`) |
+| `-d, --debug` | | Keep intermediate files (all segments in `pantera_lib_0.fa`, the loop 1 output in `segments_candidates.fa`, the clusters of each loop in `loop1_clusters.tsv` and `loop2_clusters.tsv` (columns `name` segment, `clus` cluster number, `n` segments in the cluster), `loop_2/`, the consensi before classification, the classifier's per-chunk tool outputs in `hmm_classifier/`), and write the loop 2 alignment timing (`loop2_mafft_timing.tsv`; summarise it with `scripts/loop2_timing_summary.R`). A `-d` run can be replayed with `-R` |
+| `-R, --replay` | | Folder of an earlier run made with `-d`: start at loop 2 with its clusters (`loop2_clusters.tsv`, `segments_candidates.fa`, `all_segments_flanks.tsv`), skipping the alignments and loop 1. Use the same genome list and options. MMseqs2 linclust gives slightly different clusters in identical runs (about 0.5% of the clusters), so `-R` is the way to get identical results when testing changes to the later steps; the output folder must be another one |
 | `-v, --verbose` | | Show log messages on screen |
 | `-V, --version` | | Show the version and exit |
 | `-h, --help` | | Show the options and exit |

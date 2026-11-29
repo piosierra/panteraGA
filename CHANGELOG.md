@@ -1,8 +1,34 @@
 # Changelog
 
-## [2.0.1]
+## [2.1.0]
 
-### Changed
+No 2.0.1 was released; its changes are part of 2.1.0 (listed after the clustering and alignment changes).
+
+### Summary
+- Clustering with MMseqs2 linclust, one run per loop over all the segments, instead of cd-hit-est in length windows with caps on the cluster size. Linclust time grows linearly with the number of segments, so genomes much larger than zebrafish need no windows or caps.
+- Every loop-2 cluster is aligned with MAFFT FFT-NS-2 (`--retree 2`, no refinement).
+- New option `-R, --replay` to rerun everything after the clustering on the clusters of an earlier `-d` run, for reproducible tests (linclust's clusters vary slightly between identical runs).
+- Results (side-by-side runs on one machine). Zebrafish (GRCz11 and fDanRer4.1, chromosomes 1-25), curated Dfam families recovered 421 -> 544 of 1,740 (elements in the library 793 -> 1,060), CPU 494 -> 209 min. D. melanogaster (5 genomes): Bergman families 55 -> 57 of 127, RepBase families 67 -> 71 of 210, CPU 75 -> 37 min. Recovered: a library element matches a family over 80% of the family's length at 80% identity (`score_library.R`).
+
+### Changed (clustering)
+- Both loops cluster with `mmseqs easy-linclust`: minimum identity `-i` (loop 1, 0.90) and `-y` (loop 2, 0.85), coverage 0.8 of both sequences (`--cov-mode 0`), 100 k-mers per sequence (`clust_cfg$kmer_per_seq`), sequences up to 100 kb (`clust_cfg$max_seq_len`), both strands, flanks removed as before. Loop 1 keeps the segments in clusters of at least `-m` sequences; loop 2 aligns each of its clusters of at least `-m`.
+- Why: 85-92% of the zebrafish segments sat in length windows cut into chunks, where copies of one family split between chunks. Global clustering recovered 447-448 families with cd-hit (slow and memory-bound at genome scale); linclust with 100 k-mers per sequence 540-545. The sweep of k-mers per sequence (21, 50, 100, 200, 400) peaked at 100-200 (`deliver/step22_loop1/`).
+- Removed: cd-hit-est, the length windows, their overlaps and cluster caps (`loop1_cfg`, the window settings of `loop2_cfg`), and option `-u, --max_cluster`.
+- Linclust is not fully deterministic: about 0.5% of the clusters of 3 or more segments differ between identical zebrafish runs, also with one thread (MMseqs2 15 and 20). Libraries of identical runs differ by about one recovered family. Use `-R` to compare changes downstream of the clustering.
+- New check at the start: `mmseqs` must be in the PATH; its version is logged.
+
+### Changed (alignment)
+- All loop-2 clusters are aligned with MAFFT FFT-NS-2. Before, clusters of fewer than 100 sequences shorter than 3 kb used L-INS-i with up to `-I` refinement iterations, 64% of the MAFFT time in zebrafish. In 200 zebrafish clusters FFT-NS-2 was 4.2 times faster on random clusters and 24 times on the slowest, with the same consensi (`deliver/step23_aligners/`). Option `-I, --align_iterations` removed.
+
+### Added
+- `-R, --replay <folder>`: start at loop 2 with `loop2_clusters.tsv`, `segments_candidates.fa` and `all_segments_flanks.tsv` of an earlier run made with `-d` (same genome list and options; another output folder). The genome alignments and loop 1 are skipped. The test data give a byte-identical library and stats file when replayed.
+- With `-d`: `loop1_clusters.tsv` and `loop2_clusters.tsv` (columns `name` segment, `clus` cluster number, `n` segments in the cluster).
+
+### Changed (outputs)
+- `loop2_window_timing.tsv` is no longer written; `loop2_mafft_timing.tsv` lost its columns `win_start`, `win_end` and `set`. `scripts/loop2_timing_summary.R` reads only `loop2_mafft_timing.tsv`.
+- Dependencies: `mmseqs2` (>= 15) added; `cd-hit` and `r-codetools` removed.
+
+### Changed (from the unreleased 2.0.1)
 - The genome annotation (`annotations/`, a BED file per genome) is written only with the new option `-A, --annotate`. It is a blastn of the library against every segment and was the slowest step with large genomes: 3 h 44 min of an 8 h 17 min run on a 10 Gb amphibian genome (*Bombina variegata*), 3-5 min of a 1-2 h run on zebrafish. The results are unchanged when `-A` is given.
 - `-e` (min copies in at least one genome) no longer applies to elements with a high or low homology call; weak calls and elements without a call keep it, and the later rejection rules still apply to all. In D. melanogaster (5 genomes) `-e 2` rejected 12 elements with a high call, each one copy per genome at 2-4 loci (roo, BEL-5, gtwin, micropia, invader3, 297, flea/Blastopia, FB): 9 are now accepted, 3 I-Jockey elements are rejected as contained in longer ones. Accepted elements 107 -> 116, the same library as `-e 1`. No other genome set of the structural review changes (`-e` rejected nothing in the two-genome sets).
 - Alignment files in `alignments/` have the extension `.fa` (they are aligned FASTA; `.maf` suggested UCSC MAF). Their names during the run are no longer cut to 36 characters, which could make two clusters share a file.

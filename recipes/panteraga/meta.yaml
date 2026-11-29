@@ -1,5 +1,5 @@
 {% set name = "panteraga" %}
-{% set version = "2.0.1" %}
+{% set version = "2.1.0" %}
 
 package:
   name: {{ name }}
@@ -30,7 +30,7 @@ requirements:
     - bioconductor-biostrings
     - mafft
     - blast >=2.12  # blastn, makeblastdb, dustmasker (-mt_mode needs 2.12)
-    - cd-hit        # cd-hit-est
+    - mmseqs2 >=15  # easy-linclust (clustering, both loops)
     - fastga        # FastGA, ONEview, FAtoGDB, GIXmake
     - alntools      # svfind
     - fastan        # FasTAN (tandem masking, the default)
