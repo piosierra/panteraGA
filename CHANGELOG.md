@@ -1,5 +1,32 @@
 # Changelog
 
+## [Unreleased]
+
+Classification and structure rules, from a review of a *Bombina variegata* run (two assemblies, 4,514 elements). Numbers are from replaying the structure rules (`stats_tes`) on that run.
+
+### Fixed
+- Containment no longer swallows insertions: an element with a class of its own that is not the container's (a high or low call of another top-level class, or the ends and TSD of a DNA superfamily inside a non-DNA element) is not "contained in" a longer element. A hAT-Charlie MITE with 2,420 loci and an 8 bp TSD in 97% of its copies had become `LTR/DIRS` and was rejected because one copy sat in a 3-locus DIRS consensus. The container lists such elements in the new stats column `nested`.
+- PLE elements are no longer accepted unconditionally: they need a tail, terminal direct repeats, or 3'-truncated relatives when no PLE with a protein call covers them (else they are 3' fragments of a family already kept), or a high or low call ("PLE: tail or terminal repeats"). Weak calls on GIY-YIG alone were accepted with no structure.
+- `maxTR` is the longest direct self-match only; inverted ones are in the new column `maxIR`. Palindromes counted as tandem repeats in the "mostly a repeat of itself" rules.
+- `fragment_of` only names LINE and PLE containers, as documented.
+- TSD motifs that are homopolymers or short tandem repeats (TcMar in (TA)n got 19-20 bp TATATA... TSDs at 16-40% support; DIRS AAA/TTT) are flagged (`TSD_flag`) and not used by the rules or `TSD_superfamily`.
+- Unknowns flagged `ncRNA` are not accepted for having many loci (a 92 bp tRNA-Ala pseudogene was).
+
+### Changed
+- Ends and TSD: the ends of every element are compared with those of the DNA elements of the run with a superfamily call (`ends_match`, `ends_identity`). With the ends and a TSD of a DNA superfamily, an element of another class or Unknown is `DNA/<superfamily>-NA` whatever it carries, and a `DNA` element takes that superfamily. With the classifier's ends but a TSD of another kind the element keeps its own call (`homology_notes` `ends_tsd_conflict`); with no usable TSD the classifier's ends decide as before.
+- Class by similarity: Unknown and `DNA` elements covered over 80% at 80% identity by an element with a class take its class as it is (no `-NA`: that is for elements mobilized in trans); SINEs covered over 90% by an accepted TIR element take its class. Acceptance is unchanged.
+- DIRS1-type inverted terminal repeats (80-300 bp, within 60 bp of both ends) confirm weak DIRS calls ("DIRS: inverted terminal repeats"). 39 full-length DIRS called on the tyrosine recombinase alone, 94-98% identical to accepted ones, had been rejected.
+- `rules_cfg$split_gap_max` 600 -> 800 (Ngaro split direct repeats).
+- A "TIR" over more than 45% of the element is a palindrome (`struct_type` `palindrome`) unless the terminal-TIR finder finds a short TIR at its ends. New column `self_structure` (`tandem:<period>`, `palindrome`). Tandem arrays with no call and no TSD in 80% of their copies are rejected as satellites (class `Satellite`).
+- `TSD_superfamily`: 3 bp TWA TSDs suggest PIF-Harbinger.
+- Low calls of LINE, LTR (DIRS included) and PLE elements shorter than 1 kb no longer accept them alone. Envelope-only protein calls are weak.
+- SINEs whose tails are more than half of them are rejected as microsatellites. SINEs matching a TIR element over 90% take its class.
+- Redundant accepted elements: after the rules, of two accepted elements with one hit over 95% of the shorter one at 98% identity or more, lengths within 5% (`rules_cfg$red_*`), the one with the weaker call, then fewer loci, then the smaller cluster is rejected ("redundant with <element>"). Done after the rules so that the element kept is an accepted one (as a duplicate filter before the rules, some accepted elements were replaced by twins the rules then rejected). At 95% it removed 23% of the accepted elements of a Marasmarcha library, subfamilies included. The duplicate filter before the rules keeps its 98% settings, but keeps the element with the stronger homology call, then the larger cluster (was: the larger cluster only).
+- Elements with a high or low call may have three times the `-c` fraction of Ns.
+- LINEs longer than 10 kb whose longest ORF covers less than 20% of them are rejected whatever their call (`rules_cfg$line_long_len`, `line_long_orf_frac`): two mouse "L1s" of 24-25 kb with ORFs of 333-684 nt and a 15 kb bird "CR1" with a 1.8 kb ORF, genomic segments carrying old fragments.
+- Stats file: new columns `TSD_flag`, `ends_match`, `ends_identity`, `nested`, `maxIR`, `self_structure`.
+- Replayed on four runs (structure rules only, on the runs' own alignments and calls). *Bombina variegata*: accepted 3,338 -> 3,379 (39 DIRS and 2 Ngaro recovered, 8 full-length L1s with 2-2.2% Ns accepted; 13 weak PLE, 8 short low-call fragments, a satellite, a tRNA pseudogene, a microsatellite SINE and 4 redundant elements rejected); unclassified accepted elements 793 -> 484. *Marasmarcha*: accepted 14,323 -> 14,206 (82 redundant, 85 weak PLE that are 3' fragments of PLE families with a protein call); unclassified accepted elements 5,271 -> 2,741 (3,989 classes by similarity, 709 by ends and TSD). *Mus musculus*: accepted 619 -> 621 (21 SINEs and 2 L1s with Ns recovered; 14 L1 and 4 SINE consensi redundant at 98%; 2 long L1s with little coding sequence rejected). Bird (bMel): accepted 140 -> 138 (an 8.8 kb element with an envelope-only call and no LTRs, and a 15 kb CR1 with little coding sequence, rejected).
+
 ## [2.1.0]
 
 No 2.0.1 was released; its changes are part of 2.1.0 (listed after the clustering and alignment changes).
