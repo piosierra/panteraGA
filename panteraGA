@@ -2124,15 +2124,38 @@ copy_loci <- function(names, seqs) {
   lab
 }
 
+# Alignment file of a loop 2 cluster (in alignments/), until stats_tes renames it to the element's final name
+cluster_aln_file <- function(u) paste0("cluster_", u, ".fa")
+
 # Writes a cluster's alignment, flanks in lowercase and the insertion in uppercase
-write_cluster_alignment <- function(alim, cons_name) {
+write_cluster_alignment <- function(alim, u) {
   out <- data.table(name = names(alim), seq = case_flanks(names(alim), alim))
   out[, name := paste0(">", gsub(">", "", name))]
-  wfasta(out, outf("alignments", paste0(make.names(cons_name), ".fa")))
+  wfasta(out, outf("alignments", cluster_aln_file(u)))
 }
 
-# Aligns one cluster from round 2 and builds its consensus. Returns the consensus
-# (NULL if none), the cluster's rank (the order of the consensi in all_consensi.fa), and timing.
+# Columns of the loop 2 consensus table (process_cluster_2), one row per consensus:
+#   cluster_id        loop 2 cluster number
+#   seq               consensus
+#   cluster, loci     copies (segments) in the cluster; insertion sites (copy_loci)
+#   tsd_*             TSD: length, confidence, motif, p-value, svfind length and support, source, tandem target
+#   gencount          copies per genome, "#genome1---n1---genome2---n2#" (gen_counts)
+#   cons_s, cons_e    first and last alignment column of the consensus (columns of the alignment as written by
+#                     write_cluster_alignment, before stats_tes turns it to the library strand)
+#   aln_cols          alignment columns
+#   aln_file          alignment file
+# Numbers went through the consensus name as text in earlier versions; num() and chr() keep those values.
+empty_consensi <- function() {
+  data.table(cluster_id = integer(), seq = character(), cluster = numeric(), loci = numeric(), tsd_l = numeric(),
+             tsd_c = numeric(), tsd_m = character(), tsd_p = numeric(), tsd_v = numeric(), tsd_f = numeric(),
+             tsd_s = character(), tsd_t = numeric(), gencount = character(), cons_s = integer(),
+             cons_e = integer(), aln_cols = integer(), aln_file = character())
+}
+
+# Aligns one cluster from round 2 and builds its consensus. Returns the consensus (one row of the consensus
+# table, see empty_consensi; NULL if none), the cluster's members (cluster_id, name of the segment, locus: the
+# first segment of its insertion site, aligned: FALSE for the copies of a locus left out of the alignment), the
+# cluster's rank (the order of the consensi in all_consensi.fa), and timing.
 process_cluster_2 <- function(job) {
   seqs_clust <- job$seqs
   t_job <- Sys.time()
@@ -2141,7 +2164,7 @@ process_cluster_2 <- function(job) {
   aln_len <- NA_integer_
   # What every exit returns
   done <- function() {
-    list(consensus = result, rank = job$rank,
+    list(consensus = result, members = members, rank = job$rank,
          timing = data.table(cluster = job$u,
                              n_copies = n_copies, n_seqs = nrow(seqs_clust), mean_len = round(mean(nchar(seqs_clust$seq))),
                              max_len = max(nchar(seqs_clust$seq)), aln_len = aln_len,
@@ -2157,9 +2180,13 @@ process_cluster_2 <- function(job) {
   gens <- gen_counts(seqs_clust$name)
   loc <- copy_loci(seqs_clust$name, seqs_clust$seq)
   n_loci <- sum(!duplicated(loc))
+  members <- data.table(cluster_id = job$u, name = seqs_clust$name, locus = seqs_clust$name[loc], aligned = TRUE)
   # With fewer than -m loci all copies are aligned, as before: with 2 sequences the conservation of the flanks
   # (segmental-duplication test) is mostly chance
-  if (n_loci >= opt$min_cluster) seqs_clust <- seqs_clust[!duplicated(loc)]
+  if (n_loci >= opt$min_cluster) {
+    members[, aligned := !duplicated(loc)]
+    seqs_clust <- seqs_clust[!duplicated(loc)]
+  }
   clust_temp <- strsplit(seqs_clust$seq, "")
   names(clust_temp) <- seqs_clust$name
   seqs <- ape::as.DNAbin(clust_temp)
@@ -2182,11 +2209,6 @@ process_cluster_2 <- function(job) {
   # edges (which stop at the insertion whatever the flanks do)
   trimmed <- nchar(cc$cons) - (edges[2] - edges[1] + 1)
   cons <- gsub("-", "", cons)
-  nam <- paste0(">CONS-0-0-", job$u, "-",
-                nchar(cons), "_clus", n_copies, "_loci", n_loci, "_tsdl", et$len, "_tsdc", et$conf,
-                "_tsdm", et$motif, "_tsdp", et$pval, "_tsdv", et$sv_len, "_tsdf", et$sv_frac,
-                "_tsds", et$src, "_tsdt", et$tandem,
-                "_gens", gens, "@@")
   # The minimum size (-s) is tested on the conserved block before the edges are trimmed (raw_edges), as
   # svfind's segments were: an element whose svfind edges exclude its TSD and a few flank bases can end
   # up just below -s (a 98 bp TcMar MITE of the test data, 103 bp with the old edges).
@@ -2194,15 +2216,26 @@ process_cluster_2 <- function(job) {
   # Clusters that reach the flanks are most likely segmental duplications
   if (raw_len >= max(loop2_cfg$min_cons_len, opt$min_size) &&
       trimmed > loop2_cfg$min_trimmed) {
-    result <- data.table(name = nam, seq = cons)
-    write_cluster_alignment(alim, nam)
+    num <- function(x) suppressWarnings(as.numeric(paste0(x)))
+    chr <- function(x) paste0(x)
+    result <- data.table(cluster_id = job$u, seq = cons, cluster = num(n_copies), loci = num(n_loci),
+                         tsd_l = num(et$len), tsd_c = num(et$conf), tsd_m = chr(et$motif), tsd_p = num(et$pval),
+                         tsd_v = num(et$sv_len), tsd_f = num(et$sv_frac), tsd_s = chr(et$src),
+                         tsd_t = num(et$tandem), gencount = gens, cons_s = as.integer(et$cons_s),
+                         cons_e = as.integer(et$cons_e), aln_cols = nchar(cc$cons),
+                         aln_file = cluster_aln_file(job$u))
+    write_cluster_alignment(alim, job$u)
   }
   done()
 }
 
-# Loop 2: one clustering of the loop-1 candidates, then one alignment and consensus per cluster
+# Loop 2: one clustering of the loop-1 candidates, then one alignment and consensus per cluster. Returns the
+# consensus table (empty_consensi) in cluster order and the members of the clusters with a consensus
+# (process_cluster_2). With -d both are written (loop2_consensi.tsv, loop2_members.tsv), and the consensi as
+# FASTA (all_consensi.fa, named cluster_<n>).
 cluster_results <- function() {
-  unlink(outf("all_consensi.fa"))   # an output folder used before (-d) must not give its old consensi
+  cons <- empty_consensi()
+  members <- data.table(cluster_id = integer(), name = character(), locus = character(), aligned = logical())
   segments_unique <- ffasta(outf("segments_candidates.fa"))
   if (nrow(segments_unique) > 0) {
     lx(paste("Total Unique segments:", nrow(segments_unique)))
@@ -2242,42 +2275,31 @@ cluster_results <- function() {
       check_tasks(res, "Loop 2 alignment",
                   vapply(jobs, function(j) paste0("cluster ", j$u, ", ", nrow(j$seqs), " sequences"), ""))
       # Consensi in cluster order, whatever the order the alignments finished in
-      cons <- rbindlist(lapply(res, function(r) {
-        if (is.null(r$consensus)) NULL else cbind(r$consensus, rank = r$rank)
-      }))
-      if (nrow(cons) > 0) {
-        setorder(cons, rank)
-        wfasta(cons[, .(name, seq)], outf("all_consensi.fa"))
+      ok <- !vapply(res, function(r) is.null(r$consensus), TRUE)
+      if (any(ok)) {
+        ranks <- vapply(res[ok], `[[`, 0L, "rank")
+        cons <- rbindlist(lapply(res[ok], `[[`, "consensus"))[order(ranks)]
+        members <- rbindlist(lapply(res[ok], `[[`, "members")[order(ranks)])
       }
       if (opt$debug) {
+        wfasta(cons[, .(name = paste0(">cluster_", cluster_id), seq)], outf("all_consensi.fa"))
+        fwrite(cons[, !"seq"], outf("loop2_consensi.tsv"), sep = "\t")
+        fwrite(members, outf("loop2_members.tsv"), sep = "\t")
         fwrite(rbindlist(lapply(res, `[[`, "timing")), outf("loop2_mafft_timing.tsv"), sep = "\t")
         lx("Loop 2 alignment timing written to loop2_mafft_timing.tsv")
       }
     }
   }
+  list(consensi = cons, members = members)
 }
 
 # Classify TE models
 
 
-classify_tes <- function() {
-  final <- ffasta(outf("all_consensi.fa"))
+classify_tes <- function(consensi) {
+  final <- copy(consensi)
   final <- final[!duplicated(final$seq)]
   final <- final[order(-nchar(seq))]
-  final[, `:=`(
-    cluster  = as.numeric(gsub("_loci.*", "", gsub(".*_clus", "", name))),
-    loci     = as.numeric(gsub("_tsdl.*", "", gsub(".*_loci", "", name))),
-    tsd_l    = as.numeric(gsub("_tsdc.*", "", gsub(".*_tsdl", "", name))),
-    tsd_c    = as.numeric(gsub("_tsdm.*", "", gsub(".*_tsdc", "", name))),
-    tsd_m    = gsub("_tsdp.*", "", gsub(".*_tsdm", "", name)),
-    tsd_p    = suppressWarnings(as.numeric(gsub("_tsdv.*", "", gsub(".*_tsdp", "", name)))),
-    tsd_v    = suppressWarnings(as.numeric(gsub("_tsdf.*", "", gsub(".*_tsdv", "", name)))),
-    tsd_f    = suppressWarnings(as.numeric(gsub("_tsds.*", "", gsub(".*_tsdf", "", name)))),
-    tsd_s    = gsub("_tsdt.*", "", gsub(".*_tsds", "", name)),
-    tsd_t    = suppressWarnings(as.numeric(gsub("_gens.*", "", gsub(".*_tsdt", "", name)))),
-    gencount = gsub("@@.*", "", gsub(".*_gens", "", name)),
-    aln_file = paste0(make.names(name), ".fa")
-  )]
   final[, name := paste0(">", opt$lib_name, "_", .I)]
   file <- outf(paste0(opt$lib_name, "-consensi.fa"))
   wfasta(final[, c("name", "seq")], file)
@@ -2306,7 +2328,7 @@ classify_tes <- function() {
   final <- final[order(-nchar(seq))]
   # Working name: unique id + class. Final names are set at the end of stats_tes().
   final[, name := paste0(name, "#", Prediction)]
-  fwrite(final, paste0(file, ".statspre"), sep = "\t")
+  if (opt$debug) fwrite(final, paste0(file, ".statspre"), sep = "\t")
   return(final[, c("name", "seq", "cluster", "loci", "tsd_l", "tsd_c", "tsd_m", "tsd_p", "tsd_v", "tsd_f", "tsd_s", "tsd_t",
                    "gencount", "aln_file", "prot_strand",
                    names(hom_stats)), with = FALSE])
@@ -3323,13 +3345,13 @@ produce_annotation <- function() {
 }
 # Deletes the intermediate files. With -d they all stay, to follow a segment through the run: pantera_lib_0.fa
 # (all segments), segments_candidates.fa (loop 1 output), the consensi before classification, the classifier's
-# files (hmm_classifier/), the alignments of consensi that are not in the stats (alignments/X.CONS*), the FastGA
+# files (hmm_classifier/), the alignments of consensi that are not in the stats (alignments/cluster_*.fa), the FastGA
 # alignments (.1aln) and tandem/. Without -d, -k keeps the FastGA alignments and tandem/ (the genome databases
 # the alignments are read through).
 cleanup <- function() {
   lx("Library successfully created.")
   if (!opt$debug) {
-    unlink(outf("alignments", "X.CONS*"))
+    unlink(outf("alignments", "cluster_*.fa"))
     unlink(outf(c("pantera_lib_0.fa", "all_segments_flanks.tsv", "segments_candidates.fa")))
     unlink(outf("hmm_classifier"), recursive = TRUE)
     unlink(outf("*consensi*"))
@@ -3349,6 +3371,7 @@ cleanup <- function() {
 # Globals, set here only and read by the functions:
 #   opt         options (read_pars)
 #   genomes     genome file names without folders, in the order of the list
+#   loop2       consensus table and cluster members of loop 2 (cluster_results)
 #   seg_flanks  flank lengths and empty-site overlap of every segment (read_poly), used by
 #               seg_flank_lengths and seg_overlaps
 # All files are written in the output folder (outf); the working directory never changes.
@@ -3397,10 +3420,10 @@ if (!nzchar(opt$replay)) {
   }))
 }
 
-invisible(tryCatch({cluster_results()}, error = function(err) {
+invisible(tryCatch({loop2 <- cluster_results()}, error = function(err) {
   end_pantera(paste("Error round 2 ->",geterrmessage()))
 }))
-invisible(tryCatch({final <- classify_tes()}, error = function(err) {
+invisible(tryCatch({final <- classify_tes(loop2$consensi)}, error = function(err) {
   end_pantera(paste("Error Classification ->",geterrmessage()))
 }))
 invisible(tryCatch({stats_tes(final, genomes)}, error = function(err) {
