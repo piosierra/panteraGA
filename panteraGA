@@ -857,10 +857,13 @@ case_flanks <- function(names, aligned) {
 
 # Clusters segments with MMseqs2 easy-linclust, on the insertions (each segment without its own flanks), both
 # strands, in one run over all the segments given. Returns one row per sequence: name (with ">", as in the FASTA)
-# and cluster number. Temporary files go to folder `dir`. Linclust's clusters vary slightly between identical runs
+# and cluster number. Temporary files go to a folder of their own in the output folder, removed at the end. Linclust's clusters vary slightly between identical runs
 # (about 0.5% of the clusters of >= 3 segments on zebrafish, also with one thread); -R replays saved clusters.
-linclust <- function(sequences, threshold, dir) {
+linclust <- function(sequences, threshold) {
   if (nrow(sequences) < 2) return(data.table(name = sequences$name, clus = seq_len(nrow(sequences))))
+  dir <- tempfile("linclust_", tmpdir = opt$output_folder)
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
   base <- file.path(dir, "linclust")
   tseqs <- copy(sequences)
   fl <- seg_flank_lengths(tseqs$name)
@@ -875,8 +878,6 @@ linclust <- function(sequences, threshold, dir) {
     stop("mmseqs easy-linclust failed (exit status ", status, ")")
   }
   cl <- fread(paste0(base, "_cluster.tsv"), header = FALSE, col.names = c("rep", "member"))
-  unlink(c(paste0(base, c("_in.fa", "_cluster.tsv", "_rep_seq.fasta", "_all_seqs.fasta")), paste0(base, "_tmp")),
-         recursive = TRUE)
   data.table(name = paste0(">", cl$member), clus = match(cl$rep, unique(cl$rep)))
 }
 
@@ -1318,10 +1319,8 @@ find_repeats <- function() {
   ins_len <- segments_unique$len - rowSums(seg_flank_lengths(segments_unique$name))
   lx(paste("Largest insertion:", max(ins_len)))
   lx(paste("Smallest insertion:", min(ins_len)))
-  loop_dir <- outf("loop_1")
-  dir.create(loop_dir, showWarnings = FALSE)
   t0 <- Sys.time()
-  cl <- linclust(segments_unique[, .(name, seq)], opt$identity1, loop_dir)
+  cl <- linclust(segments_unique[, .(name, seq)], opt$identity1)
   cl[, n := .N, by = clus]
   if (opt$debug) fwrite(cl, outf("loop1_clusters.tsv"), sep = "\t")
   kept <- cl[n >= opt$min_cluster]
@@ -1402,7 +1401,7 @@ get_highest_letter <- function(mat, cons_threshold = loop2_cfg$cons_threshold) {
 # Aligns a cluster with MAFFT FFT-NS-2 (progressive, two guide-tree passes, no iterative refinement). On 200
 # zebrafish clusters it gave the same consensi as L-INS-i (median identity 100%) in 1/24 of the time on the slowest
 # clusters; whole runs: the same families recovered at a third of the CPU.
-align_cluster <- function(seqs, seq_lengths) {
+align_cluster <- function(seqs) {
   run_mafft(seqs,
             method = "retree 2",
             maxiterate = 0,
@@ -2133,7 +2132,7 @@ write_cluster_alignment <- function(alim, cons_name) {
 }
 
 # Aligns one cluster from round 2 and builds its consensus. Returns the consensus
-# (NULL if none), where it goes (the consensi file and its rank there), and timing.
+# (NULL if none), the cluster's rank (the order of the consensi in all_consensi.fa), and timing.
 process_cluster_2 <- function(job) {
   seqs_clust <- job$seqs
   t_job <- Sys.time()
@@ -2142,7 +2141,7 @@ process_cluster_2 <- function(job) {
   aln_len <- NA_integer_
   # What every exit returns
   done <- function() {
-    list(consensus = result, file = job$file, rank = job$rank,
+    list(consensus = result, rank = job$rank,
          timing = data.table(cluster = job$u,
                              n_copies = n_copies, n_seqs = nrow(seqs_clust), mean_len = round(mean(nchar(seqs_clust$seq))),
                              max_len = max(nchar(seqs_clust$seq)), aln_len = aln_len,
@@ -2167,7 +2166,7 @@ process_cluster_2 <- function(job) {
   if (length(seqs) < 2) return(done())   # a single locus (or a single sequence with -m 1): no consensus
 
   t0 <- Sys.time()
-  ali <- align_cluster(seqs, lengths(clust_temp))
+  ali <- align_cluster(seqs)
   mafft_s <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   aln_len <- if (is.matrix(ali)) ncol(ali) else NA_integer_
   alim <- reformatDNA(ali)
@@ -2183,7 +2182,7 @@ process_cluster_2 <- function(job) {
   # edges (which stop at the insertion whatever the flanks do)
   trimmed <- nchar(cc$cons) - (edges[2] - edges[1] + 1)
   cons <- gsub("-", "", cons)
-  nam <- paste0(">CONS-", job$start, "-", job$end, "-", job$u, "-",
+  nam <- paste0(">CONS-0-0-", job$u, "-",
                 nchar(cons), "_clus", n_copies, "_loci", n_loci, "_tsdl", et$len, "_tsdc", et$conf,
                 "_tsdm", et$motif, "_tsdp", et$pval, "_tsdv", et$sv_len, "_tsdf", et$sv_frac,
                 "_tsds", et$src, "_tsdt", et$tandem,
@@ -2203,7 +2202,7 @@ process_cluster_2 <- function(job) {
 
 # Loop 2: one clustering of the loop-1 candidates, then one alignment and consensus per cluster
 cluster_results <- function() {
-  loop_dir <- outf("loop_2")
+  unlink(outf("all_consensi.fa"))   # an output folder used before (-d) must not give its old consensi
   segments_unique <- ffasta(outf("segments_candidates.fa"))
   if (nrow(segments_unique) > 0) {
     lx(paste("Total Unique segments:", nrow(segments_unique)))
@@ -2216,7 +2215,6 @@ cluster_results <- function() {
     ins_len <- segments_unique$len - rowSums(seg_flank_lengths(segments_unique$name))
     lx(paste("Largest insertion:", max(ins_len)))
     lx(paste("Smallest insertion:", min(ins_len)))
-    dir.create(loop_dir, showWarnings = FALSE)
     dir.create(outf("alignments"), showWarnings = FALSE)
     # Step 1: one clustering of all the candidates (or, with -R, the clusters of the earlier run)
     if (nzchar(opt$replay)) {
@@ -2224,7 +2222,7 @@ cluster_results <- function() {
       lx(paste("Loop 2 clusters read from", file.path(opt$replay, "loop2_clusters.tsv")))
     } else {
       t0 <- Sys.time()
-      cl <- linclust(segments_unique[, .(name, seq)], opt$identity2, loop_dir)
+      cl <- linclust(segments_unique[, .(name, seq)], opt$identity2)
       cl[, n := .N, by = clus]
       lx(paste("Loop 2 clustering:", nrow(cl), "segments in", uniqueN(cl$clus), "clusters,",
                round(as.numeric(difftime(Sys.time(), t0, units = "secs"))), "s"))
@@ -2233,8 +2231,7 @@ cluster_results <- function() {
     kept <- cl[n >= opt$min_cluster]
     sg <- segments_unique[kept[, .(name, clus)], on = "name", nomatch = 0]
     jobs <- lapply(split(sg[, .(name, seq)], sg$clus), function(s) s)
-    jobs <- lapply(seq_along(jobs), function(k) list(start = 0, end = 0, ss = 1, u = as.integer(names(jobs)[k]),
-                                                     seqs = jobs[[k]], rank = k, file = "consensi.fa"))
+    jobs <- lapply(seq_along(jobs), function(k) list(u = as.integer(names(jobs)[k]), seqs = jobs[[k]], rank = k))
     lx(paste("Clusters to align:", length(jobs)))
     if (length(jobs) > 0) {
       # Step 2: align all clusters (in parallel), largest first so that no long
@@ -2246,18 +2243,17 @@ cluster_results <- function() {
                   vapply(jobs, function(j) paste0("cluster ", j$u, ", ", nrow(j$seqs), " sequences"), ""))
       # Consensi in cluster order, whatever the order the alignments finished in
       cons <- rbindlist(lapply(res, function(r) {
-        if (is.null(r$consensus)) NULL else cbind(r$consensus, file = r$file, rank = r$rank)
+        if (is.null(r$consensus)) NULL else cbind(r$consensus, rank = r$rank)
       }))
       if (nrow(cons) > 0) {
-        setorder(cons, file, rank)
-        for (f in unique(cons$file)) wfasta(cons[file == f, .(name, seq)], file.path(loop_dir, f))
+        setorder(cons, rank)
+        wfasta(cons[, .(name, seq)], outf("all_consensi.fa"))
       }
       if (opt$debug) {
         fwrite(rbindlist(lapply(res, `[[`, "timing")), outf("loop2_mafft_timing.tsv"), sep = "\t")
         lx("Loop 2 alignment timing written to loop2_mafft_timing.tsv")
       }
     }
-    system(paste0("cd ", shQuote(loop_dir), " && cat consen*.fa >> ../all_consensi.fa"))
   }
 }
 
@@ -2334,7 +2330,8 @@ hom_columns <- function(hc, lmap) {
   subs <- lmap[sub != ""]
   h[, Prediction := base$repeatmasker[match(hom_label, base$label)]]
   refined <- subs$repeatmasker[match(paste(h$hom_label, h$hom_sub), paste(subs$label, subs$sub))]
-  h[!is.na(refined) & hom_sub != "", Prediction := refined[!is.na(refined) & hom_sub != ""]]
+  use_sub <- !is.na(refined) & h$hom_sub != ""
+  h[use_sub, Prediction := refined[use_sub]]
   unmapped <- h[hom_confidence != "none" & is.na(Prediction), unique(hom_label)]
   if (length(unmapped) > 0) {
     lx(paste("Labels missing from model/label_map.tsv (class Unknown):", paste(unmapped, collapse = ", ")))
@@ -3324,31 +3321,24 @@ produce_annotation <- function() {
   lapply(unique(annotations$gen), function(x) {fwrite(annotations[gen==x,c("chr","start","end", "names")], outf("annotations", paste0(x, ".bed")), col.names = F, sep ="\t")})
   unlink(outf("anno"), recursive=TRUE)
 }
-# Delete temporary files
+# Deletes the intermediate files. With -d they all stay, to follow a segment through the run: pantera_lib_0.fa
+# (all segments), segments_candidates.fa (loop 1 output), the consensi before classification, the classifier's
+# files (hmm_classifier/), the alignments of consensi that are not in the stats (alignments/X.CONS*), the FastGA
+# alignments (.1aln) and tandem/. Without -d, -k keeps the FastGA alignments and tandem/ (the genome databases
+# the alignments are read through).
 cleanup <- function() {
-  
   lx("Library successfully created.")
-  unlink(outf("alignments", "X.CONS*"))
-  # With -d the intermediates stay, to follow a segment through the run:
-  # pantera_lib_0.fa (all segments), segments_candidates.fa (loop 1 output),
-  # loop_1/ and loop_2/, the consensi before classification, and the classifier's files (hmm_classifier/)
   if (!opt$debug) {
-    unlink(outf("loop_1"), recursive = TRUE)
-    unlink(outf("loop_2"), recursive = TRUE)
+    unlink(outf("alignments", "X.CONS*"))
     unlink(outf(c("pantera_lib_0.fa", "all_segments_flanks.tsv", "segments_candidates.fa")))
     unlink(outf("hmm_classifier"), recursive = TRUE)
     unlink(outf("*consensi*"))
-  }
-  if (opt$keep_alignments == FALSE) {
-    unlink(outf("*.1aln"))
-    # The GDBs of -t are read through the alignments: kept with them, or with -d
-    if (!opt$debug) {
+    if (!opt$keep_alignments) {
+      unlink(outf("*.1aln"))
       unlink(tandem_dir(), recursive = TRUE)
     }
   }
-  lx(paste0(   "\u001b[32;2m",
-               "\u263A",
-               "\u001b[0m : ","End of process."))
+  lx(paste0("\u001b[32;2m", "\u263A", "\u001b[0m : ", "End of process."))
 }
 
 
@@ -3423,15 +3413,9 @@ if (opt$annotate) {
     end_pantera(paste("Error Annotation ->",geterrmessage()))
   }))
 }
-if (opt$debug == FALSE) {
-  invisible(tryCatch({cleanup()}, error = function(err) {
-    end_pantera(paste("Error cleaning up ->",geterrmessage()))
-  }))
-} else {
-  lx(paste0(   "\u001b[32;2m",
-               "\u263A",
-               "\u001b[0m : ","End of process."))
-}
+invisible(tryCatch({cleanup()}, error = function(err) {
+  end_pantera(paste("Error cleaning up ->",geterrmessage()))
+}))
 
 
 
