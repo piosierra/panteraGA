@@ -2044,7 +2044,7 @@ find_edges_tsd <- function(alim, cMatrix, cons_s_raw, cons_e_raw, ncols) {
 na_partner_calls <- function(hits, el, unk, partners) {
   none <- data.table(wid = character(), partner = character(), partner_class = character(),
                      partner_type = character(), partner_ident = numeric())
-  wid <- function(x) gsub("#.*", "", x)
+  wid <- function(x) te_id(x)
   h <- hits[wid(qseqid) %in% unk & wid(sseqid) %in% partners & length >= na_cfg$min_len & pident >= na_cfg$min_ident]
   if (nrow(h) == 0) return(none)
   h[, `:=`(u = wid(qseqid), p = wid(sseqid), lu = lente.x, lp = lente.y, plus = sstart <= send)]
@@ -2124,15 +2124,15 @@ orient_by_container <- function(tes, temp) {
   if (!any(cand) || all(cand)) return(tes)
   fq <- file.path(temp, "tmp-orient-q")
   fd <- file.path(temp, "tmp-orient-db")
-  wfasta(tes[cand, .(paste0(">", sub("^>", "", gsub("#.*", "", name))), seq)], fq)
-  wfasta(tes[!cand, .(paste0(">", sub("^>", "", gsub("#.*", "", name))), seq)], fd)
+  wfasta(tes[cand, .(paste0(">", sub("^>", "", te_id(name))), seq)], fq)
+  wfasta(tes[!cand, .(paste0(">", sub("^>", "", te_id(name))), seq)], fd)
   system(paste0("makeblastdb -in ", shQuote(fd), " -dbtype nucl 1> /dev/null"))
   h <- rules_blast("orient", fq, fd, paste0(" -dbsize ", format(sum(nchar(tes$seq)), scientific = FALSE)))
   unlink(c(fq, paste0(fd, c("", ".nhr", ".nin", ".nsq", ".ndb", ".not", ".ntf", ".nto", ".njs"))))
   if (nrow(h) == 0) return(tes)
   setnames(h, c("q", "s", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart", "send", "evalue",
                 "bitscore"))
-  wid <- sub("^>", "", gsub("#.*", "", tes$name))
+  wid <- sub("^>", "", te_id(tes$name))
   h[, `:=`(lq = tes$lente[match(q, wid)], ls = tes$lente[match(s, wid)])]
   h <- h[q != s & q %in% wid[cand] & s %in% wid[!cand] & lq < ls & length / lq >= rules_cfg$anchor_cover &
            pident >= rules_cfg$anchor_ident & pmax(sstart, send) >= ls - rules_cfg$anchor_end]
@@ -2738,6 +2738,14 @@ weak_single_env <- function(h) {
 
 ## ---- Helpers of the structure rules (stats_tes) ----------------------------------
 
+# An element's name is <id>#<class>, with or without ">" (working names until the final ones are set at the end of
+# stats_tes). The rules test and change the class through these functions only, never by searching the whole name:
+# a class word in an id, or one class name inside another, cannot match by accident.
+te_id <- function(x) gsub("#.*", "", x)
+te_class <- function(x) gsub(".*#", "", x)
+# The class is, or is below, cls ("DNA" is true for DNA, DNA/hAT, DNA/TcMar-Tc1; "LTR/DIRS" for LTR/DIRS only)
+is_class <- function(x, cls) startsWith(te_class(x), cls)
+
 # IUPAC codes as bit sets (A 1, C 2, G 4, T 8); two codes are compatible when they share a base
 iupac_bits <- c(A = 1L, C = 2L, G = 4L, T = 8L, R = 5L, Y = 10L, S = 6L, W = 9L, K = 12L, M = 3L, B = 14L,
                 D = 13L, H = 11L, V = 7L, N = 15L)
@@ -2835,7 +2843,7 @@ stats_tes <- function(final, genomes, loop2) {
                    "gencount", "aln_file", "cluster_id", "prot_strand",
                    names(hom_stats)), with = FALSE]
   # Classes from homology, before any structure rule: partners are the elements classified here (na_partner_calls)
-  cls0 <- data.table(wid = gsub("^>", "", gsub("#.*", "", tes$name)), cls = gsub(".*#", "", tes$name))
+  cls0 <- data.table(wid = gsub("^>", "", te_id(tes$name)), cls = te_class(tes$name))
   temp <- outf(paste0("temp", make.names(paste0(opt$lib_name, "-consensi.fa"))))
   dir.create(temp, showWarnings = FALSE)
   tmp_tes <- file.path(temp, "tmp-tes")
@@ -2934,7 +2942,7 @@ stats_tes <- function(final, genomes, loop2) {
     
     # LINEs: a long ORF and a tail at the 3' end (detect_tail), or no terminal structure, or a self-match away
     # from both ends. (Was: a polyA of -p bp anywhere within 10 bp of either end, or a tail at the 3' end.)
-    good_line <- tes[grepl("LINE", name) & orf1 > rules_cfg$line_min_orf &
+    good_line <- tes[is_class(name, "LINE") & orf1 > rules_cfg$line_min_orf &
                        (tail3_len > 0 | is.na(type) |
                           (lgap > rules_cfg$line_inner_gap & rgap > rules_cfg$line_inner_gap))]$name
     
@@ -2978,7 +2986,7 @@ stats_tes <- function(final, genomes, loop2) {
       removed <- c(removed, q); kept <- c(kept, pp)
     }
     dups_list <- removed
-    dup_map <- data.table(cluster_id = tes$cluster_id[match(removed, tes$name)], kept = gsub("#.*", "", kept))
+    dup_map <- data.table(cluster_id = tes$cluster_id[match(removed, tes$name)], kept = te_id(kept))
     te_data_mix <- te_data_mix[!(qseqid %in% dups_list)]
     te_data_mix <- te_data_mix[!(sseqid %in% dups_list)]
     
@@ -3000,14 +3008,14 @@ stats_tes <- function(final, genomes, loop2) {
       tes[rel, on = .(name = sseqid), tr3_relatives := i.n]
       # fragment_of: 3' fragments of a LINE or PLE only (other elements share 3' ends with shorter ones too, e.g. a
       # hAT MITE at the end of a longer hAT, which is not a fragment of it)
-      frag <- anch[gsub("/.*", "", gsub(".*#", "", sseqid)) %in% c("LINE", "PLE")][order(-lente.y)][
-        , .SD[1], by = qseqid][, .(qseqid, container = gsub("#.*", "", sseqid))]
+      frag <- anch[gsub("/.*", "", te_class(sseqid)) %in% c("LINE", "PLE")][order(-lente.y)][
+        , .SD[1], by = qseqid][, .(qseqid, container = te_id(sseqid))]
       tes[frag, on = .(name = qseqid), fragment_of := i.container]
     }
     lx(paste("Elements with 3'-anchored shorter relatives:", sum(tes$tr3_relatives > 0),
              "; elements that are 3' fragments of a longer one:", sum(!is.na(tes$fragment_of))))
     # A LINE whose 3' end is shared by truncated copies is supported even without a tail
-    good_line <- union(good_line, tes[grepl("LINE", name) & orf1 > rules_cfg$line_min_orf & tr3_relatives > 0]$name)
+    good_line <- union(good_line, tes[is_class(name, "LINE") & orf1 > rules_cfg$line_min_orf & tr3_relatives > 0]$name)
     
     ## Containment: pairs where one hit of the longer element (big) covers at least
     ## contain_cover of the shorter one's (small) length at contain_ident or more.
@@ -3023,13 +3031,13 @@ stats_tes <- function(final, genomes, loop2) {
     cp[, span := pmin(1, fifelse(q_small, abs(qend - qstart) + 1, abs(send - sstart) + 1) /
                          pmax(1, pmin(lente.x, lente.y) - small_tail))]
     contain_pairs <- unique(cp[span >= rules_cfg$contain_cover,
-                               .(small = gsub("#.*", "", fifelse(q_small, qseqid, sseqid)),
-                                 big = gsub("#.*", "", fifelse(q_small, sseqid, qseqid)))])
+                               .(small = te_id(fifelse(q_small, qseqid, sseqid)),
+                                 big = te_id(fifelse(q_small, sseqid, qseqid)))])
     ## Redundant pairs (checked among the accepted elements at the end): one hit over red_cover of the shorter one
     ## at red_ident or more, lengths within red_len_diff
     red_pairs <- unique(te_data_mix[qseqid < sseqid & cover >= rules_cfg$red_cover & pident >= rules_cfg$red_ident &
                                       abs(lente.x - lente.y) / pmax(lente.x, lente.y) <= rules_cfg$red_len_diff,
-                                    .(a = gsub("#.*", "", qseqid), b = gsub("#.*", "", sseqid))])
+                                    .(a = te_id(qseqid), b = te_id(sseqid))])
     ## Candidate nested insertions: a shorter element covered by one hit inside a longer one, away from its ends
     ## (an insertion in the copy or copies behind the longer consensus). Kept only for elements with evidence of a
     ## class of their own, which is checked with the final classes (containment, below).
@@ -3038,7 +3046,7 @@ stats_tes <- function(final, genomes, loop2) {
                                          (abs(qend - qstart) + 1) / lente.x >= rules_cfg$nested_cover &
                                          pmin(sstart, send) > rules_cfg$anchor_end &
                                          pmax(sstart, send) < lente.y - rules_cfg$anchor_end,
-                                       .(small = gsub("#.*", "", qseqid), big = gsub("#.*", "", sseqid))])
+                                       .(small = te_id(qseqid), big = te_id(sseqid))])
     ## Identity without the tails too: the tails of one family's copies also differ in sequence (polyA with
     ## mismatches or Ns), so a fragment can fall just below contain_ident over a hit that includes its tail
     ## (HG002 L1 3' fragments at 97.9%). Elements with a tail are searched again with it trimmed off, and a
@@ -3057,8 +3065,8 @@ stats_tes <- function(final, genomes, loop2) {
         th <- th[qseqid != sseqid & !is.na(ls) & ls > lq & pident >= rules_cfg$contain_ident &
                    (qend - qstart + 1) / lt >= rules_cfg$contain_cover &
                    !(qseqid %in% dups_list) & !(sseqid %in% dups_list)]
-        contain_pairs <- unique(rbind(contain_pairs, th[, .(small = gsub("#.*", "", qseqid),
-                                                            big = gsub("#.*", "", sseqid))]))
+        contain_pairs <- unique(rbind(contain_pairs, th[, .(small = te_id(qseqid),
+                                                            big = te_id(sseqid))]))
       }
     }
     
@@ -3069,10 +3077,10 @@ stats_tes <- function(final, genomes, loop2) {
     # Only Unknowns: a homology call is not overridden by similarity to another element
     tir_reco1 <- te_data_mix_tir[grepl("#Unknown", qseqid) & grepl("DNA", sseqid)]
     tir_reco2 <- te_data_mix_tir[grepl("#Unknown", sseqid) & grepl("DNA", qseqid)]
-    tir_reco <- data.table(name = c(tir_reco1$qseqid, tir_reco2$sseqid), sf = gsub(".*#", "", c(tir_reco1$sseqid, tir_reco2$qseqid)))
+    tir_reco <- data.table(name = c(tir_reco1$qseqid, tir_reco2$sseqid), sf = te_class(c(tir_reco1$sseqid, tir_reco2$qseqid)))
     tir_reco <- tir_reco[!duplicated(name)]          # one new class per element
     lx(paste("Unknown elements reclassified as DNA:", nrow(tir_reco)))
-    tir_reco[, new := paste0(gsub("#.*", "", name), "#", sf)]
+    tir_reco[, new := paste0(te_id(name), "#", sf)]
     tes[tir_reco, on = "name", name := i.new]
     
     ### Find LTR elements that can be reclassified
@@ -3081,10 +3089,10 @@ stats_tes <- function(final, genomes, loop2) {
                                         (lqgap < rules_cfg$end_gap & rqgap < rules_cfg$end_gap))]
     ltr_reco1 <- te_data_mix_ltr[grepl("#Unknown", qseqid) & grepl("LTR", sseqid)]
     ltr_reco2 <- te_data_mix_ltr[grepl("#Unknown", sseqid) & grepl("LTR", qseqid)]
-    ltr_reco <- data.table(name = c(ltr_reco1$qseqid, ltr_reco2$sseqid), sf = gsub(".*#", "", c(ltr_reco1$sseqid, ltr_reco2$qseqid)))
+    ltr_reco <- data.table(name = c(ltr_reco1$qseqid, ltr_reco2$sseqid), sf = te_class(c(ltr_reco1$sseqid, ltr_reco2$qseqid)))
     ltr_reco <- ltr_reco[!duplicated(name)]          # one new class per element
     lx(paste("Unknown elements reclassified as LTR:", nrow(ltr_reco)))
-    ltr_reco[, new := paste0(gsub("#.*", "", name), "#", sf)]
+    ltr_reco[, new := paste0(te_id(name), "#", sf)]
     tes[ltr_reco, on = "name", name := i.new]
     
     ### Putting all together
@@ -3129,54 +3137,54 @@ stats_tes <- function(final, genomes, loop2) {
     lx(paste("Self-similarity:", sum(startsWith(tes$self_structure, "tandem")), "tandem arrays,",
              sum(tes$self_structure == "palindrome"), "palindromes"))
     # Partners by shared termini (applied after the rules below, which they override)
-    tes[, wid := gsub("#.*", "", name)]
+    tes[, wid := te_id(name)]
     na_calls <- na_partner_calls(te_data_mix,
-                                 tes[, .(wid, cls = gsub(".*#", "", name), seq, type, length)],
+                                 tes[, .(wid, cls = te_class(name), seq, type, length)],
                                  cls0[cls == "Unknown"]$wid, cls0[cls != "Unknown"]$wid)
     
     tes[name %in% good_line, `:=`(pass = T, reason = "LINE: long ORF, with a tail or no terminal repeat")]
-    tes[grepl("DIRS", name) & (orf1 > rules_cfg$dirs_min_orf) & (lente < rules_cfg$dirs_max_len), `:=`(pass = T, reason = "DIRS: long ORF")]
-    tes[grepl("Crypton", name), `:=`(pass = T, reason = "Crypton")]
+    tes[grepl("DIRS", te_class(name), fixed = TRUE) & (orf1 > rules_cfg$dirs_min_orf) & (lente < rules_cfg$dirs_max_len), `:=`(pass = T, reason = "DIRS: long ORF")]
+    tes[grepl("Crypton", te_class(name), fixed = TRUE), `:=`(pass = T, reason = "Crypton")]
     # PLE: a tail or terminal direct repeats (pseudo-LTRs) confirm the call; 3'-truncated relatives too, but only
     # when no PLE with a high or low protein call covers the element over sim_cover (sim_ident, sim_min_len):
     # otherwise it is a 3' fragment of a family already in the library (in a Marasmarcha library, 73 of 94 weak
     # GIY-YIG-only PLEs accepted on relatives alone were). High and low calls are accepted on the call below anyway.
     # (Was: every PLE, also weak calls on GIY-YIG alone.)
-    ple_prot <- tes[grepl("#PLE", name) & hom_confidence %in% c("high", "low") &
+    ple_prot <- tes[is_class(name, "PLE") & hom_confidence %in% c("high", "low") &
                       startsWith(fifelse(is.na(hom_evidence), "", hom_evidence), "protein") &
                       !(hom_confidence %in% "low" & lente < rules_cfg$low_call_min_len), wid]
-    ple_rel <- tes[grepl("#PLE", name) & tr3_relatives > 0, wid]
+    ple_rel <- tes[is_class(name, "PLE") & tr3_relatives > 0, wid]
     ple_cov <- hit_cover(te_data_mix[pident >= rules_cfg$sim_ident & length >= rules_cfg$sim_min_len,
-                                     .(qseqid = gsub("#.*", "", qseqid), sseqid = gsub("#.*", "", sseqid), qstart, qend,
+                                     .(qseqid = te_id(qseqid), sseqid = te_id(sseqid), qstart, qend,
                                        bitscore, lente.x)][qseqid %in% ple_rel & sseqid %in% ple_prot & qseqid != sseqid])
     ple_cov <- unique(ple_cov[cover >= rules_cfg$sim_cover, qseqid])
     lx(paste("PLE with 3'-truncated relatives covered by a PLE with a protein call (relatives not counted):",
              length(ple_cov)))
-    tes[grepl("#PLE", name) & (tail3_len > 0 | (tr3_relatives > 0 & !(wid %in% ple_cov)) |
+    tes[is_class(name, "PLE") & (tail3_len > 0 | (tr3_relatives > 0 & !(wid %in% ple_cov)) |
                                  (type %in% "LTR" & length > rules_cfg$ltr_min_len & lgap < rules_cfg$end_gap &
                                     rgap < rules_cfg$end_gap)),
         `:=`(pass = T, reason = "PLE: tail or terminal repeats")]
-    tes[grepl("#SINE", name) & lente < rules_cfg$sine_max_len, `:=`(pass = T, reason = "SINE: short")]
+    tes[is_class(name, "SINE") & lente < rules_cfg$sine_max_len, `:=`(pass = T, reason = "SINE: short")]
     tes[name %in% good_ltr, `:=`(pass = T, reason = "LTR: terminal LTRs")]
     # DIRS group (Ngaro, PAT): a split direct repeat, the repeat at one end and its copy ending split_gap_min to
     # split_gap_max bp before the other end (full zebrafish Ngaro: 200-470 bp). Confirms weak calls; high and low
     # calls get this reason instead of the call's.
-    tes[grepl("#LTR/(Ngaro|DIRS)", name) & !pass & type == "LTR" & length > rules_cfg$ltr_min_len &
+    tes[(is_class(name, "LTR/Ngaro") | is_class(name, "LTR/DIRS")) & !pass & type == "LTR" & length > rules_cfg$ltr_min_len &
           ((lgap < rules_cfg$end_gap & rgap >= rules_cfg$split_gap_min & rgap <= rules_cfg$split_gap_max) |
              (rgap < rules_cfg$end_gap & lgap >= rules_cfg$split_gap_min & lgap <= rules_cfg$split_gap_max)),
         `:=`(pass = T, reason = "DIRS: split direct repeats")]
     # DIRS1-type elements: inverted terminal repeats (with the inner complementary region near one end, so the
     # repeat can end tens of bp from it). Confirms weak calls (e.g. on the tyrosine recombinase alone).
-    tes[grepl("#LTR/DIRS", name) & !pass & type %in% "TIR" & length >= rules_cfg$dirs_itr_min &
+    tes[is_class(name, "LTR/DIRS") & !pass & type %in% "TIR" & length >= rules_cfg$dirs_itr_min &
           length <= rules_cfg$dirs_itr_max & lgap <= rules_cfg$dirs_itr_gap & rgap <= rules_cfg$dirs_itr_gap,
         `:=`(pass = T, reason = "DIRS: inverted terminal repeats")]
     tes[name %in% ltr_reco$new, `:=`(pass = T, reason = "reclassified as LTR: matches an LTR element")]
     tes[name %in% good_tir, `:=`(pass = T, reason = "DNA: TIRs")]
     # DNA elements with a TIR near both ends, including TIRs found by the terminal-TIR
     # finder (good_tir only knows the BLAST calls made before that step)
-    tes[grepl("#DNA", name) & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap, `:=`(pass = T, reason = "DNA: TIRs")]
+    tes[is_class(name, "DNA") & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap, `:=`(pass = T, reason = "DNA: TIRs")]
     tes[name %in% tir_reco$new, `:=`(pass = T, reason = "reclassified as DNA: matches a DNA element")]
-    tes[grepl("#RC", name), `:=`(pass = T, reason = "RC")]
+    tes[is_class(name, "RC"), `:=`(pass = T, reason = "RC")]
     # A high or low homology call is enough: elements of any class (not Unknown) that no class structure rule
     # accepted are accepted on their call ("<class>: <evidence> call"); the structure rules decide only for weak
     # calls and Unknowns, and the rejection rules below (tandem, partners, Ns, microsatellites, copies, contained)
@@ -3187,19 +3195,19 @@ stats_tes <- function(final, genomes, loop2) {
     # Not low calls of retrotransposon classes on short elements (one low domain in a fragment, e.g. a 267 bp
     # "DIRS" with a 45 nt ORF): structure must accept those.
     short_low <- tes[, hom_confidence %in% "low" &
-                       sub("/.*", "", gsub(".*#", "", name)) %in% rules_cfg$low_call_classes &
+                       sub("/.*", "", te_class(name)) %in% rules_cfg$low_call_classes &
                        lente < rules_cfg$low_call_min_len]
-    by_call <- tes[, !pass & !startsWith(gsub(".*#", "", name), "Unknown") & hom_confidence %in% c("high", "low")] &
+    by_call <- tes[, !pass & !startsWith(te_class(name), "Unknown") & hom_confidence %in% c("high", "low")] &
       !short_low
     lx(paste("Short elements with a low retrotransposon call, not accepted on the call:", sum(short_low)))
-    tes[by_call, `:=`(pass = T, reason = paste0(sub("/.*", "", gsub(".*#", "", name)), ": ", hom_evidence, " call"))]
+    tes[by_call, `:=`(pass = T, reason = paste0(sub("/.*", "", te_class(name)), ": ", hom_evidence, " call"))]
     tes[, by_call := by_call]   # for the log at the end (later rules can still reject them)
     # Unknowns found at more than unknown_min_loci loci (orthologous copies, the same insertion in several genomes,
     # count once). This replaces a kneedle cut-off on the cluster sizes, which jumped between runs with nearly the
     # same cluster sizes (5 to 11 in Schmidtea mediterranea when a few consensi changed) and grew with the number of
     # genomes, since one polymorphic insertion seen in many genomes gave a large cluster.
     # Not ncRNA (tRNA, rRNA...: gene families have many loci too)
-    unk_loci <- tes[, grepl("#Unknown", name) & loci > rules_cfg$unknown_min_loci & !grepl("ncRNA:", hom_flags, fixed = TRUE)]
+    unk_loci <- tes[, is_class(name, "Unknown") & loci > rules_cfg$unknown_min_loci & !grepl("ncRNA:", hom_flags, fixed = TRUE)]
     tes[unk_loci, `:=`(pass = T, reason = "Unknown: many loci")]
     lx(paste("Unknown elements accepted at more than", rules_cfg$unknown_min_loci, "loci:", sum(unk_loci)))
     # This should go at the end of the filters
@@ -3214,20 +3222,20 @@ stats_tes <- function(final, genomes, loop2) {
     # This comes before the TIR rule, so these elements are not called DNA. One third of the copies is enough with
     # TG..CA exactly at the ends: in 16 genome sets (with donkey and horse), 12 such Unknowns had a TSD in 33-50% of
     # the copies, mostly old solo LTRs (horse LTR20, MER34); 10 match RepBase LTR entries, 2 partially, none DNA.
-    tg_ca <- tes[, grepl("#Unknown", name) & substr(seq, 1, 2) == "TG" &
+    tg_ca <- tes[, is_class(name, "Unknown") & substr(seq, 1, 2) == "TG" &
                    substr(seq, lente - 1, lente) == "CA" &
                    tsd_l >= rules_cfg$ltr_tsd_min & tsd_l <= rules_cfg$ltr_tsd_max & tsd_c >= rules_cfg$tgca_tsd_conf &
                    tsd_ok] %in% TRUE
-    tes[tg_ca, `:=`(name = paste0(gsub("#.*", "", name), "#LTR"), pass = T,
+    tes[tg_ca, `:=`(name = paste0(te_id(name), "#LTR"), pass = T,
                     reason = "Unknown to LTR: TG..CA ends and TSD")]
     lx(paste("Unknown elements reclassified as LTR by TG..CA termini and TSD:", sum(tg_ca)))
     
-    tes[grepl("#Unknown", name) & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap, `:=`(name = paste0(gsub("#.*", "", name), "#DNA"), pass = T,
+    tes[is_class(name, "Unknown") & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap, `:=`(name = paste0(te_id(name), "#DNA"), pass = T,
         reason = "Unknown to DNA: TIRs")]
-    tes[grepl("#Unknown", name) & tsd_l >= rules_cfg$ltr_tsd_min & tsd_l <= rules_cfg$ltr_tsd_max &
+    tes[is_class(name, "Unknown") & tsd_l >= rules_cfg$ltr_tsd_min & tsd_l <= rules_cfg$ltr_tsd_max &
         tsd_ok & tsd_c > rules_cfg$unknown_tsd_conf & type == "LTR" &
         length > rules_cfg$unknown_ltr_min_len &
-        lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap & TR2 == F, `:=`(name = paste0(gsub("#.*", "", name), "#LTR"), pass = T,
+        lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap & TR2 == F, `:=`(name = paste0(te_id(name), "#LTR"), pass = T,
         reason = "Unknown to LTR: terminal LTRs and TSD")]
     # Unknowns that no rule accepted or rejected, with a long ORF and edges confirmed by a TSD (in at least
     # unknown_orf_tsd_conf of the copies, target not in a short tandem repeat): an uncharacterised element with a
@@ -3239,13 +3247,13 @@ stats_tes <- function(final, genomes, loop2) {
     k <- rules_cfg$tgca_near
     tg5 <- regexpr("TG", substr(tes$seq, 1, k + 2), fixed = TRUE)
     ca3 <- stri_locate_last_fixed(substr(tes$seq, tes$lente - k - 1, tes$lente), "CA")[, 2]
-    tg_near <- tes[, grepl("#Unknown", name) & tg5 > 0 & !is.na(ca3) &
+    tg_near <- tes[, is_class(name, "Unknown") & tg5 > 0 & !is.na(ca3) &
                      tsd_l >= rules_cfg$ltr_tsd_min & tsd_l <= rules_cfg$ltr_tsd_max & tsd_c >= rules_cfg$tgca_near_tsd_conf &
                      tsd_ok] %in% TRUE
-    tes[tg_near, `:=`(name = paste0(gsub("#.*", "", name), "#LTR"), pass = T,
+    tes[tg_near, `:=`(name = paste0(te_id(name), "#LTR"), pass = T,
                       reason = "Unknown to LTR: TG..CA near the ends and TSD")]
     lx(paste("Unknown elements reclassified as LTR by TG..CA near the ends and TSD:", sum(tg_near)))
-    long_orf <- tes[, grepl("#Unknown", name) & reason == "no rule accepts it" & orf1 >= rules_cfg$unknown_min_orf &
+    long_orf <- tes[, is_class(name, "Unknown") & reason == "no rule accepts it" & orf1 >= rules_cfg$unknown_min_orf &
                       tsd_l > 0 & tsd_c >= rules_cfg$unknown_orf_tsd_conf &
                       tsd_ok &
                       !((tsd_m == "" | is.na(tsd_m)) & tsd_s != "svfind")] %in% TRUE
@@ -3283,11 +3291,11 @@ stats_tes <- function(final, genomes, loop2) {
     # solo_max), among the Unknowns of the classifier not called by the first pass or called NA_low. In Biomphalaria
     # glabrata, Gypsy-NA elements with 723-980 bp LTRs share only the LTR edges of their Gypsy partners (termini
     # identity 0.25-0.37), and 13 elements of 688-980 bp, 86-98% identical to their LTRs, were accepted as NA_low.
-    p2 <- tes[partner_type %in% c("NA_high", "NA_low") & startsWith(gsub(".*#", "", name), "LTR") & type == "LTR" &
+    p2 <- tes[partner_type %in% c("NA_high", "NA_low") & startsWith(te_class(name), "LTR") & type == "LTR" &
                 length > 0 & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap, wid]
     u2 <- setdiff(tes[wid %in% cls0[cls == "Unknown"]$wid & (is.na(partner_type) | partner_type == "NA_low"), wid], p2)
     solo2 <- if (length(p2) > 0 && length(u2) > 0) {
-      na_partner_calls(te_data_mix, tes[, .(wid, cls = gsub(".*#", "", name), seq, type, length)], u2, p2)[
+      na_partner_calls(te_data_mix, tes[, .(wid, cls = te_class(name), seq, type, length)], u2, p2)[
         partner_type == "solo_LTR"]
     } else NULL
     if (length(solo2) > 0 && nrow(solo2) > 0) {
@@ -3300,7 +3308,7 @@ stats_tes <- function(final, genomes, loop2) {
     dna_calls <- na_calls[dna_call]
     if (nrow(dna_calls) > 0) {
       k <- match(dna_calls$wid, tes$wid)
-      cur <- gsub(".*#", "", tes$name[k])
+      cur <- te_class(tes$name[k])
       # ... or reclassified LTR only by its terminal repeats (direct repeats also occur in DNA elements, e.g. a Kolobok
       # of Ostrea edulis with 449 bp direct terminal repeats) when the partner has a high or low protein call
       pk <- match(dna_calls$partner, tes$wid)
@@ -3340,7 +3348,7 @@ stats_tes <- function(final, genomes, loop2) {
     tsd_strong <- tes[, tsd_ok & tsd_l > 0 & (tsd_c >= rules_cfg$ends_tsd_conf |
                                                 (tsd_c >= rules_cfg$ends_tsd_conf_many & loci > rules_cfg$ends_tsd_many))]
     tes[, ends_tsd := nzchar(end_sf) & fits %in% TRUE & tsd_strong]
-    cur <- gsub(".*#", "", tes$name)
+    cur <- te_class(tes$name)
     has_ends <- !is.na(tes$hom_ends) & nzchar(tes$hom_ends)
     free <- is.na(tes$partner_type) & !grepl("^(Unknown to LTR|reclassified as LTR)", tes$reason)
     other <- free & !startsWith(cur, "DNA")
@@ -3353,11 +3361,11 @@ stats_tes <- function(final, genomes, loop2) {
     if (length(i1) > 0) {
       tes[i1, `:=`(reason = fifelse(startsWith(cur[i1], "Unknown"), paste0("DNA: ", end_sf, " ends and TSD"),
                                     paste0("non-autonomous DNA: ", end_sf, " ends and TSD, ", cur[i1], " inside")),
-                   name = paste0(gsub("#.*", "", name), "#", na_cls(end_sf)), pass = T)]
+                   name = paste0(te_id(name), "#", na_cls(end_sf)), pass = T)]
     }
     if (length(i2) > 0) {
       tes[i2, `:=`(reason = paste0("non-autonomous DNA: ", hom_ends, " ends, ", cur[i2], " protein inside"),
-                   name = paste0(gsub("#.*", "", name), "#", na_cls(hom_ends)), pass = T)]
+                   name = paste0(te_id(name), "#", na_cls(hom_ends)), pass = T)]
     }
     if (length(i3) > 0) {
       tes[i3, hom_notes := fifelse(is.na(hom_notes) | hom_notes == "", paste0("ends_tsd_conflict:", hom_ends),
@@ -3365,14 +3373,14 @@ stats_tes <- function(final, genomes, loop2) {
     }
     if (length(i4) > 0) {
       tes[i4, `:=`(reason = paste0("DNA: ", end_sf, " ends and TSD"),
-                   name = paste0(gsub("#.*", "", name), "#", na_cls(end_sf)), pass = T)]
+                   name = paste0(te_id(name), "#", na_cls(end_sf)), pass = T)]
     }
     lx(paste("Ends and TSD of a DNA superfamily, another class inside (non-autonomous DNA):", length(i1),
              "; DNA ends without a TSD (non-autonomous DNA):", length(i2), "; ends and TSD disagree (call kept):",
              length(i3), "; DNA elements given the superfamily of their ends and TSD:", length(i4)))
     # Long LINEs with little coding sequence: a genomic segment (segmental duplication, chimera) that carries LINE
     # fragments, not a LINE family. Real long LINE consensi in these tests had ORFs over 25% of their length.
-    long_line <- tes[, startsWith(gsub(".*#", "", name), "LINE") & lente > rules_cfg$line_long_len &
+    long_line <- tes[, startsWith(te_class(name), "LINE") & lente > rules_cfg$line_long_len &
                        fifelse(is.na(orf1), 0, orf1) < rules_cfg$line_long_orf_frac * lente]
     tes[long_line, `:=`(pass = F, reason = "LINE: long with little coding sequence (chimera or segmental duplication?)")]
     lx(paste("Long LINEs with little coding sequence rejected:", sum(long_line)))
@@ -3383,7 +3391,7 @@ stats_tes <- function(final, genomes, loop2) {
     # its class (a MITE with a tRNA-like stretch). Acceptance does not change; the reason says where the class came
     # from. In Bombina variegata, 70 DNA elements of 4.1-4.6 kb matched PIF-Harbinger elements at 88-97% over their
     # whole length, but neither had a protein call nor shared both termini with one, so partner calls stopped there.
-    cur <- gsub(".*#", "", tes$name)
+    cur <- te_class(tes$name)
     tes[, sim_ref := NA_character_]
     cand_w <- tes$wid[is.na(tes$partner_type) & cur %in% c("DNA", "Unknown")]
     sine_w <- tes$wid[is.na(tes$partner_type) & startsWith(cur, "SINE")]
@@ -3393,7 +3401,7 @@ stats_tes <- function(final, genomes, loop2) {
                        (tes$hom_confidence %in% c("high", "low") | tes$pass)]
     tir_w <- tes$wid[startsWith(cur, "DNA") & tes$type %in% "TIR" & tes$pass]
     sh <- te_data_mix[pident >= rules_cfg$sim_ident & length >= rules_cfg$sim_min_len,
-                      .(qseqid = gsub("#.*", "", qseqid), sseqid = gsub("#.*", "", sseqid), qstart, qend, bitscore,
+                      .(qseqid = te_id(qseqid), sseqid = te_id(sseqid), qstart, qend, bitscore,
                         lente.x)]
     pick <- function(cov, min_cover) {
       cov <- cov[cover >= min_cover][order(qseqid, -cover, -bits)]
@@ -3416,7 +3424,7 @@ stats_tes <- function(final, genomes, loop2) {
     tes[, wid := NULL]
     # SINEs with a tail only at the 5' end are turned so that it is 3' (orientation "tail"), unless oriented by a
     # protein call. Their tails, gaps and alignment follow.
-    ft <- tes[, which(startsWith(gsub(".*#", "", name), "SINE") & orientation != "protein" & tail5_len > 0 &
+    ft <- tes[, which(startsWith(te_class(name), "SINE") & orientation != "protein" & tail5_len > 0 &
                         tail3_len == 0)]
     if (length(ft) > 0) {
       tes[ft, `:=`(seq = rc(seq), flipped = !flipped, orientation = "tail",
@@ -3425,8 +3433,8 @@ stats_tes <- function(final, genomes, loop2) {
     }
     lx(paste("SINEs turned so that their tail is 3':", length(ft)))
     # SINEs that are mostly tail: a microsatellite with a stretch like a SINE head
-    sine_tail <- tes[, startsWith(gsub(".*#", "", name), "SINE") & (tail3_len + tail5_len) > rules_cfg$sine_max_tail * lente]
-    tes[sine_tail, `:=`(name = paste0(gsub("#.*", "", name), "#Simple_repeat"), pass = F,
+    sine_tail <- tes[, startsWith(te_class(name), "SINE") & (tail3_len + tail5_len) > rules_cfg$sine_max_tail * lente]
+    tes[sine_tail, `:=`(name = paste0(te_id(name), "#Simple_repeat"), pass = F,
                         reason = "SINE, mostly tail (microsatellite)")]
     lx(paste("SINEs rejected as mostly tail:", sum(sine_tail)))
     # Ns: elements with a high or low call may have ns_call_factor times as many (full-length L1s with a high call
@@ -3440,7 +3448,7 @@ stats_tes <- function(final, genomes, loop2) {
     sat <- tes[, hom_confidence %in% c("none", "") & startsWith(self_structure, "tandem") &
                  maxRep >= rules_cfg$satellite_cover * lente &
                  !(tsd_ok & tsd_l > 0 & tsd_c >= rules_cfg$satellite_tsd_conf)] %in% TRUE
-    tes[sat, `:=`(name = paste0(gsub("#.*", "", name), "#Satellite"), pass = F, reason = "tandem array (satellite)")]
+    tes[sat, `:=`(name = paste0(te_id(name), "#Satellite"), pass = F, reason = "tandem array (satellite)")]
     lx(paste("Elements rejected as tandem arrays:", sum(sat)))
     # Microsatellites: no homology call, and the classifier flags the element both tandem (TRF arrays >= 50%) and
     # low_complexity (dustmasker >= 30%). Class Simple_repeat, rejected (RepeatMasker masks simple repeats itself).
@@ -3448,9 +3456,9 @@ stats_tes <- function(final, genomes, loop2) {
     # self-complementary (TA)n looks like a TIR) and 27 as "Unknown: large cluster".
     micro <- tes[, hom_confidence %in% c("none", "") & grepl("tandem", hom_flags, fixed = TRUE) &
                    grepl("low_complexity", hom_flags, fixed = TRUE)]
-    tes[micro, `:=`(name = paste0(gsub("#.*", "", name), "#Simple_repeat"), pass = F, reason = "microsatellite")]
+    tes[micro, `:=`(name = paste0(te_id(name), "#Simple_repeat"), pass = F, reason = "microsatellite")]
     lx(paste("Elements rejected as microsatellites:", sum(micro)))
-    tes[grepl("#LINE", name) & TR2 == T, `:=`(pass = F, reason = "LINE, mostly a repeat of itself (maxTR)")]
+    tes[is_class(name, "LINE") & TR2 == T, `:=`(pass = F, reason = "LINE, mostly a repeat of itself (maxTR)")]
     
   } else {
     tes[, name := gsub(">", "", name)]
@@ -3465,7 +3473,7 @@ stats_tes <- function(final, genomes, loop2) {
   unlink(temp, recursive = TRUE)
   tes <- tes[order(-lente)]
   
-  tes[, work_id := gsub("#.*", "", name)]
+  tes[, work_id := te_id(name)]
   gtab <- rbindlist(lapply(tes$gencount, function(x) {getgenomes(x, genomes)}))
   gmax <- apply(gtab, 1, max)
   # -e guards against noise (single-copy structural variants, gene duplications). Elements with a high or low
@@ -3483,18 +3491,18 @@ stats_tes <- function(final, genomes, loop2) {
   ## element rejected here contains no others.
   tes[, container := NA_character_]
   if (exists("anch", inherits = FALSE) && nrow(anch) > 0) {
-    fp <- anch[gsub("#.*", "", qseqid) %in% cls0[cls == "Unknown"]$wid &
-                 gsub("/.*", "", gsub(".*#", "", sseqid)) %in% c("LINE", "PLE"),
-               .(small = gsub("#.*", "", qseqid), big = gsub("#.*", "", sseqid))]
+    fp <- anch[te_id(qseqid) %in% cls0[cls == "Unknown"]$wid &
+                 gsub("/.*", "", te_class(sseqid)) %in% c("LINE", "PLE"),
+               .(small = te_id(qseqid), big = te_id(sseqid))]
     contain_pairs <- unique(rbind(contain_pairs, fp))
   }
   ## An element with evidence of a class of its own that is not the container's is not a fragment of it but an
   ## insertion into it (or into the copies behind its consensus): its own high or low call of another top-level
   ## class, or the ends and TSD of a DNA superfamily (ends_tsd) inside a non-DNA element. It is not contained; the
   ## container lists it as nested (stats nested), as do longer elements holding it inside (nested_pairs).
-  top_cls <- gsub("/.*", "", gsub(".*#", "", tes$name))
+  top_cls <- gsub("/.*", "", te_class(tes$name))
   # DNA superfamily (hAT, PIF, Kolobok...), "" for other classes and DNA elements without one
-  dna_sf <- fifelse(top_cls == "DNA", sub("[-_].*", "", sub("^[^/]*/?", "", gsub(".*#", "", tes$name))), "")
+  dna_sf <- fifelse(top_cls == "DNA", sub("[-_].*", "", sub("^[^/]*/?", "", te_class(tes$name))), "")
   # Own evidence: a high or low call from proteins, TIR end models or an end partner (not the SINE or Helitron
   # models: in a bird library, the 3' ends of a CR1 had weak tRNA-promoter SINE calls), and not a 3' fragment of
   # a LINE or PLE (fragment_of); or the ends and TSD of a DNA superfamily.
@@ -3534,13 +3542,13 @@ stats_tes <- function(final, genomes, loop2) {
       }
       if (length(inside) > 0) {
         tes[inside, `:=`(pass = F, reason = "contained in {container}", container = b,
-                         name = paste0(work_id, "#", gsub(".*#", "", tes$name[bi])))]
+                         name = paste0(work_id, "#", te_class(tes$name[bi])))]
         n_contained <- n_contained + length(inside)
       }
       # rejected for another reason: the container's class, the reason kept
       other <- which(tes$work_id %in% contain_pairs[big == b]$small & is.na(tes$container) & !tes$pass)
       other <- setdiff(other, other[own_class(other, bi)])
-      if (length(other) > 0) tes[other, `:=`(container = b, name = paste0(work_id, "#", gsub(".*#", "", tes$name[bi])))]
+      if (length(other) > 0) tes[other, `:=`(container = b, name = paste0(work_id, "#", te_class(tes$name[bi])))]
     }
     lx(paste("Elements rejected as contained in a longer accepted LINE, LTR, PLE or RC element:", n_contained,
              "; not contained, with a class of their own (nested):", n_own))
@@ -3571,7 +3579,7 @@ stats_tes <- function(final, genomes, loop2) {
 
   ### Final names, built from the final class and numbered by length within each class:
   ### <class>_<n>-<lib>#<class/subclass>. Alignments are renamed to match.
-  tes[, cls := gsub(".*#", "", name)]
+  tes[, cls := te_class(name)]
   tes[, short_cls := gsub(".*/", "", cls)]
   tes[, ix := seq_len(.N), by = short_cls]
   tes[, name := paste0(short_cls, "_", ix, "-", opt$lib_name, "#", cls)]
@@ -3620,7 +3628,7 @@ stats_tes <- function(final, genomes, loop2) {
   # homopolymers or microsatellites (TSD_flag). Also 3 bp TWA (T, A or T, A) -> PIF: in Bombina variegata 40 of 104
   # PIF-Harbinger elements had a 3 bp TSD, mostly TWA or WWA.
   tes[, tsd_sf := ""]
-  tes[startsWith(gsub(".*#", "", name), "DNA") & tsd_ok,
+  tes[startsWith(te_class(name), "DNA") & tsd_ok,
       tsd_sf := fcase(tsd_l == 2 & tsd_m == "TA", "DNA/TcMar", tsd_l == 2 & tsd_m == "AT", "DNA/PIF-Harbinger|DNA/PIF-ISL2EU",
                       tsd_l == 3 & tsd_fits_class(rep("DNA/PIF-Harbinger", .N), tsd_l, tsd_m) %in% TRUE,
                       "DNA/PIF-Harbinger|DNA/PIF-ISL2EU",
