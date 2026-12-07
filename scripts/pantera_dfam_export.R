@@ -30,7 +30,7 @@ suppressPackageStartupMessages({
 spec <- matrix(c(
   "input",        "i", 1, "character", "panteraGA output folder [required]",
   "lib_name",     "b", 1, "character", "Library name (-b of panteraGA) [autodetected]",
-  "output",       "o", 1, "character", "Output Stockholm file [<input>/<lib>-dfam.stk]",
+  "output",       "o", 1, "character", "Output Stockholm file, or an existing folder to write <lib>-dfam.stk in [<input>/<lib>-dfam.stk]",
   "authors",      "u", 1, "character", "Authors, 'First Last; First Last', optional ORCID:xxxx-xxxx-xxxx-xxxx prefix [required]",
   "taxa",         "t", 1, "character", "NCBI scientific name(s) for OC, ';'-separated [required]",
   "accessions",   "a", 1, "character", "TSV: genome file <tab> assembly accession [derived from GCA_/GCF_ file names]",
@@ -112,10 +112,27 @@ lib <- opt$lib_name
 need <- function(f, what) { if (!file.exists(f)) die(what, " not found: ", f); f }
 fa_file <- need(file.path(inp, paste0(lib, "-pantera-final.fa")), "library")
 st_file <- need(file.path(inp, paste0(lib, "-pantera-final.stats.tsv")), "stats file")
-cp_file <- need(file.path(inp, paste0(lib, "-pantera-copies.tsv")), "copies file (written by panteraGA 2.2 or later)")
+cp_file <- file.path(inp, paste0(lib, "-pantera-copies.tsv"))
 aln_dir <- file.path(inp, "alignments")
 if (!dir.exists(aln_dir)) die("alignments/ folder not found")
-out_file <- if (is.null(opt$output)) file.path(inp, paste0(lib, "-dfam.stk")) else opt$output
+# -o: a file, or a folder (then <folder>/<lib>-dfam.stk)
+out_file <- if (is.null(opt$output)) file.path(inp, paste0(lib, "-dfam.stk")) else
+  if (dir.exists(opt$output)) file.path(opt$output, paste0(lib, "-dfam.stk")) else opt$output
+
+# What the export needs from the run, all written by panteraGA 2.2 or later: checked together, so that a run made
+# with an earlier version is reported once, with what to do
+old_run <- character(0)
+if (!file.exists(cp_file)) old_run <- c(old_run, paste0("no copies file (", basename(cp_file), ")"))
+if (!all(c("dfam_id", "dfam_path") %in% names(fread(st_file, sep = "\t", quote = "", nrows = 0))))
+  old_run <- c(old_run, "no dfam_id and dfam_path columns in the stats file")
+afa1 <- list.files(aln_dir, "\\.fa$", full.names = TRUE)
+if (length(afa1) && !any(readLines(afa1[1], n = 1, warn = FALSE) == ">consensus"))
+  old_run <- c(old_run, "no \"consensus\" row in the alignments")
+if (length(old_run)) {
+  die("the run in ", inp, " was made with a version of panteraGA before 2.2:\n  ", paste(old_run, collapse = "\n  "),
+      "\n  Run panteraGA again with the current version. Into the same folder (-o), FastGA alignments kept with -k",
+      "\n  are used again (move alignments/ away first); a run made with -d can be replayed into a new folder (-R).")
+}
 
 read_fasta <- function(f) {
   x <- readLines(f, warn = FALSE); h <- startsWith(x, ">")
@@ -129,7 +146,6 @@ stats[, pass := as.logical(pass)]
 sel <- stats[pass == TRUE]
 msg(nrow(stats), " elements in ", basename(st_file), ", ", nrow(sel), " accepted")
 if (!nrow(sel)) die("no accepted element")
-if (!all(c("dfam_id", "dfam_path") %in% names(sel))) die("the stats file has no dfam_id and dfam_path columns (panteraGA before 2.2)")
 sel[, `:=`(dfam_id = as.character(dfam_id), dfam_path = as.character(dfam_path))]
 no_class <- sel[is.na(dfam_path) | dfam_path == ""]
 if (nrow(no_class)) die("class not in the Dfam classification: ",
@@ -141,9 +157,14 @@ copies <- copies[relation == "self" & copy == "aligned"]
 
 authors <- trimws(strsplit(opt$authors, ";")[[1]]); authors <- authors[nzchar(authors)]
 if (any(grepl(",", authors))) die("separate authors with ';', not ','")
-bad_au <- authors[!grepl("^(ORCID:[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X] )?[^ .]{2,}( [^ ]+)+$", authors)]
-if (length(bad_au)) die("authors must be 'First Last' with the given name spelled out: ", paste(bad_au, collapse = "; "))
+# An ORCID goes before the name (Dfam_Seeds.md); no other colon, no period (initials)
+bad_au <- authors[!grepl("^(ORCID:[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X] )?[^ .:]{2,}( [^ .:]+)+$", authors)]
+if (length(bad_au)) die("authors must be 'First Last' or 'ORCID:0000-0000-0000-0000 First Last' (the ORCID first, ",
+                        "given names in full, no periods): ", paste(bad_au, collapse = "; "))
 taxa <- trimws(strsplit(opt$taxa, ";")[[1]]); taxa <- taxa[nzchar(taxa)]
+odd_taxa <- taxa[grepl("_", taxa) | (!grepl(" ", taxa) & grepl("-", taxa))]
+if (length(odd_taxa)) die("taxa must be NCBI scientific names, with spaces (e.g. 'Caenorhabditis elegans'): ",
+                          paste(odd_taxa, collapse = "; "))
 
 acc_tab <- if (!is.null(opt$accessions)) {
   if (!file.exists(opt$accessions))

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Dfam export
+- The export checks first that the run has what it needs (copies file, Dfam columns, consensus rows) and, for a run of an earlier version, lists what is missing and how to run again. Authors with the ORCID after the name and taxa written with `_` or `-` for the space are refused. `-o` can be a folder.
+- The version is `2.2.0-dev` until the release, so the log of a run shows it was made with this code.
 - New `scripts/pantera_dfam_export.R` (installed as `pantera_dfam_export.R`): the accepted elements of a finished run as Dfam seed alignments, following Dfam_Seeds.md of dfam-curator. The flanks are cut at the exact columns of the consensus, kept by the run; `--columns` keeps all the columns in between or only those of the consensus; `--consensus` writes the consensus of the library (`CT handbuilt`) or has `stk` call Dfam's. `TP` is the full path in the Dfam classification. See "Dfam submission" in the README. It replaces the script of the `dfam-export` branch, which re-aligned the consensus to find its columns and assumed 100 bp flanks.
 - Each alignment in `alignments/` has a first row `consensus`: the consensus on its columns.
 - Stats: new columns `dfam_id` and `dfam_path`, after `reason`.

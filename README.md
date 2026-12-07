@@ -153,16 +153,16 @@ pantera_dfam_export.R -i mylib_out -u "First Last; ORCID:0000-0000-0000-0000 Fir
 | Option | Default | Meaning |
 |---|---|---|
 | `-i, --input` | | Output folder of the run |
-| `-u, --authors` | | Authors (`AU`), separated by `;`, given names in full |
+| `-u, --authors` | | Authors (`AU`), separated by `;`, given names in full, an ORCID before the name |
 | `-t, --taxa` | | NCBI scientific name(s) (`OC`), separated by `;` |
 | `-a, --accessions` | from file names | TSV, genome file and assembly accession. Not needed for genome files named `GCA_...`/`GCF_...` |
 | `-s, --consensus` | `pantera` | `pantera`: `#=GC RF` is the consensus of the library, with `#=GF CT handbuilt` (Dfam's word for a consensus that its own caller does not give for the alignment). `dfam`: Dfam's consensus, called by dfam-curator's `stk` (needed; `-k` gives its path); it can differ from the library's |
 | `-l, --columns` | `all` | The alignment is cut at the first and last base of the consensus, so the flanks are left out. `all` keeps every column in between; `consensus` keeps only the columns where the consensus has a base, and the copies lose the bases they have in the others |
 | `-m, --names` | | Write the element names as `ID` |
-| `-o, --output` | `<input>/<lib>-dfam.stk` | Output file |
+| `-o, --output` | `<input>/<lib>-dfam.stk` | Output file, or an existing folder to write `<lib>-dfam.stk` in |
 | `-e, -d, -c, -n` | | `DE` template, DOI, min TSD confidence to write `TD` [0.67], do not run `stk lint` |
 
-Rows are the copies of the element's own alignment, named `accession:sequence:start-end_strand` with the coordinates of the copies file. `TP` is the full path of the class in the Dfam classification. With `stk` in the PATH the file is checked with `stk lint`; run `stk lint --genome <assembly>` before submitting. The run must be from panteraGA 2.2 or later.
+Rows are the copies of the element's own alignment, named `accession:sequence:start-end_strand` with the coordinates of the copies file. `TP` is the full path of the class in the Dfam classification. With `stk` in the PATH the file is checked with `stk lint`; run `stk lint --genome <assembly>` before submitting. The run must be from panteraGA 2.2 or later; for an earlier run the export says what is missing. Run panteraGA again: into the same folder, FastGA alignments kept with `-k` are used again (move `alignments/` away first).
 
 ## Classification
 
