@@ -55,7 +55,7 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-i, --identity1` | 0.90 | Min identity for clustering, first round (0.8 to 1). Each round is one MMseqs2 linclust run over all its segments, both strands, with 80% coverage of both sequences |
 | `-y, --identity2` | 0.85 | Min identity for clustering, second round (0.8 to 1) |
 | `-m, --min_cluster` | 3 | Min sequences to build a consensus |
-| `-e, --min_copies` | 2 | Min copies in at least one genome for an element to be accepted. Elements with a high or low homology call are exempt |
+| `-e, --min_copies` | 2 | Min copies in at least one genome for an element to be accepted. Exempt: elements with a high or low homology call that a structure rule accepted and with a TSD in at least half of the copies |
 | `-n, --max_ns` | 0.001 | Max fraction of Ns in a segment |
 | `-c, --max_cons_ns` | 0.02 | Max fraction of Ns in a final consensus |
 | `-p, --min_polya` | 10 | Min length of a 3' tail (polyA or short tandem repeat, unit 1-6 bp) |

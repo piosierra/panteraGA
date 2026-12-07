@@ -4,6 +4,7 @@
 
 ### Changed
 - An element is accepted on its homology call alone only with evidence of its ends: a TSD in at least half of the copies, or a 3' tail or 3'-truncated relatives for LINE, PLE and SINE. Without it the reason is `no rule accepts it; <evidence> call without evidence of the element's ends (TSD, tail)`. With many genomes, most such elements were mosaics and pieces (see `docs/rules.md`).
+- `-e` (min copies in at least one genome) applies again to elements with a high or low homology call, unless a structure rule accepted them and they have a TSD in at least half of the copies. With many genomes the exemption of every element with a call let through mosaics found once per genome.
 - An element with terminal repeats of its own at both ends is no longer rejected as contained in a longer element: the longer one lists it as nested. With many genomes, mosaics of a few loci were absorbing whole families.
 
 ### Added

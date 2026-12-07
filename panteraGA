@@ -217,6 +217,7 @@ rules_cfg <- list(
   nested_max_frac = 0.8,  #   and at most this fraction of its length) is an insertion into it
   low_call_classes = c("LINE", "LTR", "PLE"), # low calls of these classes (DIRS is LTR) are not enough on their
   low_call_min_len = 1000,  #   own below this length: short fragments with one low domain
+  few_copies_tsd_conf = 0.5, # -e exemption: min TSD confidence of an element with a call that a structure rule accepted
   call_tsd_conf = 0.5,    # accepted on the call alone: min TSD confidence (or a 3' tail or 3' relatives for LINE, PLE, SINE)
   sine_max_tail = 0.5,    # SINE: rejected when its tails make up more than this fraction of it
   ns_call_factor = 3      # elements with a high or low call may have this times -c Ns
@@ -289,7 +290,7 @@ read_pars <- function() {
       "identity1",      "i", 1, "double",    "Identity for clustering, first round, 0.8-1 [0.90]",
       "identity2",      "y", 1, "double",    "Identity for clustering, second round, 0.8-1 [0.85]",
       "min_cluster",    "m", 1, "integer",   "Min sequences to build a consensus [3]",
-      "min_copies",     "e", 1, "integer",   "Min copies in at least one genome for an element without a high or low homology call to be accepted [2]",
+      "min_copies",     "e", 1, "integer",   "Min copies in at least one genome for an element to be accepted; elements with a homology call, a structure rule and a TSD are exempt [2]",
       "max_ns",         "n", 1, "double",    "Max fraction of Ns in a segment [0.001]",
       "max_cons_ns",    "c", 1, "double",    "Max fraction of Ns in a final consensus [0.02]",
       "min_polya",      "p", 1, "integer",   "Min length of a 3' tail (polyA or short tandem repeat) [10]",
@@ -3515,10 +3516,18 @@ stats_tes <- function(final, genomes, loop2) {
   tes[, work_id := te_id(name)]
   gtab <- rbindlist(lapply(tes$gencount, function(x) {getgenomes(x, genomes)}))
   gmax <- apply(gtab, 1, max)
-  # -e guards against noise (single-copy structural variants, gene duplications). Elements with a high or low
-  # homology call are exempt: in D. melanogaster (5 genomes) the rule rejected 12 elements with a high call, each one
-  # copy per genome at 2-4 loci, 11 of them curated families (roo, BEL-5, gtwin, micropia, invader3...).
-  few_copies <- gmax < opt$min_copies & !(tes$hom_confidence %in% c("high", "low"))
+  # -e guards against noise (single-copy structural variants, gene duplications). Exempt: elements with a high
+  # or low homology call that a structure rule accepted (not the call alone) and with a usable TSD in at least
+  # few_copies_tsd_conf of the copies: whole insertions of a known class found once per genome. (In 5 D. melanogaster
+  # genomes, -e rejected 12 elements with a high call, each one copy per genome at 2-4 loci, 11 of them curated
+  # families: roo, BEL-5, gtwin, micropia, invader3...) Every element with a high or low call was exempt before: with
+  # 89 D. melanogaster genomes that was 306 of 587 accepted elements, 186 of them mosaics of several elements,
+  # pieces with other sequence or without a match in the curated families. With many genomes, three copies can be
+  # one structural variant seen in three genomes.
+  on_call <- if ("by_call" %in% names(tes)) tes$by_call %in% TRUE else rep(FALSE, nrow(tes))
+  whole_known <- tes$hom_confidence %in% c("high", "low") & tes$pass %in% TRUE & !on_call &
+    tes[, (tsd_ok & tsd_l > 0 & tsd_c >= rules_cfg$few_copies_tsd_conf) %in% TRUE]
+  few_copies <- gmax < opt$min_copies & !whole_known
   tes[few_copies, `:=`(pass = F, reason = "too few copies in every genome (-e)")]
   ## Contained elements: an element covered over most of its length, at high identity, by one hit of a longer
   ## accepted LINE, LTR, PLE or RC element is redundant: it takes the container's class and is rejected ("contained

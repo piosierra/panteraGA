@@ -159,7 +159,7 @@ a reverse transcriptase alone in a snail.
 | `tandem array (satellite)` | No homology call, a direct self-match over `satellite_cover` of the element, and no TSD in `satellite_tsd_conf` of the copies. Becomes Satellite | `satellite_cover`, `satellite_tsd_conf` |
 | `microsatellite` | No homology call, flagged both tandem and low complexity by the classifier. Becomes Simple_repeat | |
 | `LINE, mostly a repeat of itself (maxTR)` | LINE with a direct self-match longer than its length divided by `self_rep_ratio` | `self_rep_ratio` |
-| `too few copies in every genome (-e)` | Fewer than `-e` copies in every genome, without a high or low call | `-e` |
+| `too few copies in every genome (-e)` | Fewer than `-e` copies in every genome. Exempt: an element with a high or low call that a structure rule accepted (not the call alone) and with a usable TSD in at least `few_copies_tsd_conf` of the copies | `-e`, `few_copies_tsd_conf` |
 | `contained in <container>` | Covered over `contain_cover` of its length (tails apart) at `contain_ident` by one hit of a longer accepted LINE, LTR, PLE or RC element; or an Unknown that is a 3' fragment of an accepted LINE or PLE. Takes the container's class | `contain_cover`, `contain_ident`, `contain_classes` |
 | `redundant with <element>` | Two accepted elements nearly identical over nearly all their length: the one with the weaker call, then fewer loci, then the smaller cluster | `red_cover`, `red_ident`, `red_len_diff` |
 
@@ -181,8 +181,12 @@ Why:
 - Ns with a call: full-length L1s with 2-2.2% Ns were rejected in a toad.
 - Microsatellites: in an octopus, 40 accepted elements were (TA)n, (CA)n... arrays (the self-complementary (TA)n
   looks like a TIR).
-- `-e` exemption for high and low calls: in five *D. melanogaster* genomes the rule rejected 12 elements with a
-  high call, 11 of them curated families.
+- `-e` exemption: in five *D. melanogaster* genomes the rule rejected 12 elements with a high call, 11 of them
+  curated families, each one copy per genome at 2-4 loci. Exempting every element with a call was too wide: with
+  89 genomes it covered 306 of 587 accepted elements, 186 of them mosaics, pieces with other sequence or without
+  a match in the curated families. With many genomes, three copies can be one structural variant seen in three
+  genomes. A structure rule and a TSD keep the exemption for whole insertions. Known cost: an element that
+  cannot have a TSD or terminal repeats (a Helitron) is not exempt.
 - Containment without tails: L1 3' fragments with a longer polyA than their container's escaped it in human.
 - Redundant at 98%, not 95%: at 95% a moth library lost 23% of its accepted elements, subfamilies included.
 
