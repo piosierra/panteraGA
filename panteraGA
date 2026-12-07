@@ -4,7 +4,7 @@
 # segments found in FastGA whole genome alignments between two or more genomes.
 # https://github.com/piosierra/panteraGA  (MIT licence)
 
-pantera_version <- "2.2.0-dev"
+pantera_version <- "2.2.0"
 options(warn = 0)
 
 # In containers (Apptainer/Singularity), /etc/localtime is often a copy of the
@@ -298,7 +298,8 @@ read_pars <- function() {
       "no_tandem_mask", "N", 0, "logical",   "Do not mask tandem arrays before aligning (masking is the default; faster with satellite-rich genomes)",
       "tandem_min_len", "w", 1, "integer",   "Min length of the tandem arrays masked, in bp; 0 masks them all [1000]",
       "keep_alignments","k", 0, "logical",   "Keep the FastGA alignments (.1aln)",
-      "annotate",       "A", 0, "logical",   "Does nothing: the annotations (annotations/) are always written; kept for old command lines",
+      "annotate",       "A", 0, "logical",   "Write annotations/: a BED file per genome with the polymorphic copies of each accepted element",
+      "plots",          "P", 0, "logical",   "Draw a plot of each accepted element at the end of the run (plots/; scripts/pantera_plot.R can also be run later)",
       "replay",         "R", 1, "character", "Start at loop 2 with the clusters of an earlier run made with -d (its output folder): reproducible tests of everything after the clustering",
       "debug",          "d", 0, "logical",   "Keep intermediate files",
       "verbose",        "v", 0, "logical",   "Show log messages on screen",
@@ -434,6 +435,11 @@ read_pars <- function() {
   if (is.null(opt$keep_alignments)) {
     opt$keep_alignments <- FALSE
   }
+
+  # Annotations (-A) and plots (-P) are off by default: a run builds the library and keeps what both need (the
+  # copies and domains files), so they can also be made afterwards
+  opt$annotate <- !is.null(opt$annotate)
+  opt$plots <- !is.null(opt$plots)
 
   if (is.null(opt$debug)) {
     opt$debug <- FALSE
@@ -941,6 +947,15 @@ init_pantera <- function() {
     }
   }
   source(file.path(pantera_code, "scripts", "pantera_classify.R"))
+  if (opt$plots) {
+    if (!file.exists(file.path(pantera_code, "scripts", "pantera_plot.R"))) {
+      end_pantera(paste("Required file not found (needed by [--plots|-P]):",
+                        file.path(pantera_code, "scripts", "pantera_plot.R")))
+    }
+    if (!requireNamespace("ggplot2", quietly = TRUE)) {
+      end_pantera("R package [ggplot2] not found, needed by [--plots|-P]")
+    }
+  }
   if (file.exists(file.path(hmm_libdir(), "flags", "sp_euk_host.dmnd")) && !(nchar(Sys.which("diamond")) > 0)) {
     end_pantera("diamond not found (needed by the host-protein part of the HMM libraries)")
   }
@@ -973,6 +988,7 @@ init_pantera <- function() {
              if (opt$tandem_min_len > 0) paste(opt$tandem_min_len, "bp") else "all"))
   }
   lx(paste("Keep alignments:", opt$keep_alignments))
+  lx(paste("Genome annotations (-A):", opt$annotate, "; plots (-P):", opt$plots))
   lx(paste("Debug (keep intermediates):", opt$debug))
   lx(paste("Random seed:", opt$seed))
   
@@ -2320,7 +2336,7 @@ write_copies <- function(tes, loop2, dup_map, genomes) {
     out <- as.data.table(setNames(rep(list(character()), length(cols)), cols))
     fwrite(out, out_file, sep = "\t")
     lx("Copies of the accepted families: 0")
-    write_annotations(out, genomes)
+    if (opt$annotate) write_annotations(out, genomes)
     invisible(NULL)
   }
   cons <- loop2$consensi
@@ -2398,11 +2414,11 @@ write_copies <- function(tes, loop2, dup_map, genomes) {
             sum(out$relation == "self"), ", from other clusters: ", sum(out$relation != "self"),
             "; not a row of an alignment: ", sum(out$copy != "aligned"), "); with no base in the consensus, left out: ",
             n_none))
-  write_annotations(out, genomes)
+  if (opt$annotate) write_annotations(out, genomes)
   invisible(out)
 }
 
-# The annotation of each genome (annotations/<genome>.bed, the genome's file name without .fa/.fasta/.fna and
+# With -A, the annotation of each genome (annotations/<genome>.bed, the genome's file name without .fa/.fasta/.fna and
 # .gz): the copies of the accepted families in it, from the copies table (write_copies), so only insertions found
 # as polymorphic, i.e. missing in at least one genome. BED6: contig, start, end, family, score, strand; the score
 # is the per mille of the consensus the copy covers (0 for the copies taken from another cluster, whose
@@ -3579,6 +3595,23 @@ stats_tes <- function(final, genomes, loop2) {
          quote = F, row.names = F, sep = "\t")
 }
 
+# With -P, the plots of the accepted elements (plots/), drawn by scripts/pantera_plot.R from the files of the run:
+# the same as running it afterwards. Its messages go to the log. A failure does not stop the run: the library is
+# written already, and the plots can be made again.
+make_plots <- function() {
+  lx("Drawing the plots of the accepted elements (plots/)")
+  out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                                  c(shQuote(file.path(pantera_code, "scripts", "pantera_plot.R")), "-i",
+                                    shQuote(opt$output_folder), "-b", shQuote(opt$lib_name), "-T", opt$threads),
+                                  stdout = TRUE, stderr = TRUE))
+  for (l in grep("^\\[plot\\]", out, value = TRUE)) lx(paste(" ", l))
+  st <- attr(out, "status")
+  if (!is.null(st) && st != 0) {
+    lx(paste0("Plots not complete (pantera_plot.R exit status ", st, "); run again with: Rscript ",
+              file.path(pantera_code, "scripts", "pantera_plot.R"), " -i ", opt$output_folder))
+  }
+}
+
 # Deletes the intermediate files. With -d they all stay, to follow a segment through the run: pantera_lib_0.fa
 # (all segments), segments_candidates.fa (loop 1 output), the consensi before classification, the classifier's
 # files (hmm_classifier/), the alignments of consensi that are not in the stats (alignments/cluster_*.fa), the FastGA
@@ -3665,6 +3698,11 @@ invisible(tryCatch({final <- classify_tes(loop2$consensi)}, error = function(err
 invisible(tryCatch({stats_tes(final, genomes, loop2)}, error = function(err) {
   end_pantera(paste("Error Stats ->",geterrmessage()))
 }))
+if (opt$plots) {
+  invisible(tryCatch({make_plots()}, error = function(err) {
+    lx(paste("Plots not made ->", geterrmessage()))
+  }))
+}
 invisible(tryCatch({cleanup()}, error = function(err) {
   end_pantera(paste("Error cleaning up ->",geterrmessage()))
 }))

@@ -1,6 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [2.2.0]
+
+### Summary
+- A run builds the library and nothing else by default. Two things are asked for with an option: `-A` writes the annotations of the genomes, `-P` draws a plot of each accepted element. Every run keeps the two small files they are made from (the copies of each element and its protein domains), so both can also be made after the run.
+- The annotations are no longer a BLAST search: they are the copies of each accepted element found as polymorphic insertions, taken from the alignments of the run, at no extra time.
+- Two tools that work on a finished run: `pantera_plot.R` (plots) and `pantera_dfam_export.R` (Dfam submission).
+- Classes follow the Dfam classification 1.0.0, and the classification and structure rules were revised after a review of a *Bombina variegata* run.
+
+### Options
+- New `-P/--plots`: draws a plot of each accepted element at the end of the run (`plots/`), with `scripts/pantera_plot.R`. Off by default. A failure of the plots does not stop the run.
+- `-A/--annotate` writes `annotations/`. Off by default, as in 2.1, but it is now the annotation described below, which takes no measurable time (4 s of a 45 min run on two 650 Mb genomes, with the copies file).
+- `-a/--anno_coverage` and `-z/--anno_identity` are removed and give an error.
 
 ### Plots
 - New `scripts/pantera_plot.R` (installed as `pantera_plot.R`): one plot per element of a finished run, after TEplot: the self-dotplot of the consensus with, on the same scale, its terminal repeat, its ORFs with the protein domains inside them, and the copies covering each position; beside it the TSD (motif, length, confidence, p-value), copies and loci. It reads the run folder only, so it can be run at any time after panteraGA. See "Plots" in the README. New dependency: `r-ggplot2`.
@@ -9,15 +20,14 @@
 ### Dfam export
 - The export writes the TSD's confidence, with its length, motif, p-value and source, in a `CC` line (`TD` has room for the motif only), for every element with a TSD. A TSD with a length and no motif is written in `TD` as Ns of that length, as Dfam asks.
 - The export checks first that the run has what it needs (copies file, Dfam columns, consensus rows) and, for a run of an earlier version, lists what is missing and how to run again. Authors with the ORCID after the name and taxa written with `_` or `-` for the space are refused. `-o` can be a folder.
-- The version is `2.2.0-dev` until the release, so the log of a run shows it was made with this code.
 - New `scripts/pantera_dfam_export.R` (installed as `pantera_dfam_export.R`): the accepted elements of a finished run as Dfam seed alignments, following Dfam_Seeds.md of dfam-curator. The flanks are cut at the exact columns of the consensus, kept by the run; `--columns` keeps all the columns in between or only those of the consensus; `--consensus` writes the consensus of the library (`CT handbuilt`) or has `stk` call Dfam's. `TP` is the full path in the Dfam classification. See "Dfam submission" in the README. It replaces the script of the `dfam-export` branch, which re-aligned the consensus to find its columns and assumed 100 bp flanks.
 - Each alignment in `alignments/` has a first row `consensus`: the consensus on its columns.
 - Stats: new columns `dfam_id` and `dfam_path`, after `reason`.
 - Copies file and annotations: the edges of a copy are now the first and last base of the consensus. The edge columns of the alignment could be columns where the consensus has no base, and a copy with bases there was a few bases longer.
 
 ### Annotations
-- `annotations/` is written in every run: a BED file per genome with the copies of the accepted elements found as polymorphic insertions (missing in at least one genome), from the copies file, with strand and a score (per mille of the consensus covered). No search is made, so it adds no time.
-- The earlier annotation (`-A`: a blastn of the library against every segment, 3 h 44 min of 8 h 17 min for a 10 Gb amphibian) is removed, and with it `-a/--anno_coverage` and `-z/--anno_identity`, which now give an error. `-A` is still accepted and does nothing. The earlier files were named `<genome file>.bed` (`Amel.fa.gz.bed`), had no strand, and listed every segment the library hit, polymorphic or not, with all the elements hitting it in one field; the new ones are `<genome>.bed` (`Amel.bed`), one row per copy.
+- With `-A`, `annotations/` has a BED file per genome with the copies of the accepted elements found as polymorphic insertions (missing in at least one genome), from the copies file, with strand and a score (per mille of the consensus covered). No search is made, so it adds no time.
+- The earlier annotation (`-A`: a blastn of the library against every segment, 3 h 44 min of 8 h 17 min for a 10 Gb amphibian) is removed, and with it `-a/--anno_coverage` and `-z/--anno_identity`. The earlier files were named `<genome file>.bed` (`Amel.fa.gz.bed`), had no strand, and listed every segment the library hit, polymorphic or not, with all the elements hitting it in one field; the new ones are `<genome>.bed` (`Amel.bed`), one row per copy.
 - The copies file has a new column `cons_len`, the length of the element's consensus.
 
 ### Copies of each family
