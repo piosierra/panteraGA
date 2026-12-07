@@ -1045,6 +1045,82 @@ hc_chunk <- function(ch, outdir, lib) {
   c
 }
 
+# Protein domains of every sequence with their positions on it, for the plots (domains.tsv of the output folder,
+# kept by panteraGA as <lib>-pantera-domains.tsv). From the files of the protein step of each chunk: the
+# hmmsearch hits of the domain models (prot/prot.dom, already over their gathering thresholds) on the proteins
+# (prot/proteins.tsv: six-frame ORFs and miniprot translations, with their location on the sequence). Of the
+# hits of one protein that overlap by more than half of the shorter one (the same domain found by the models of
+# several labels), the best-scoring is kept, and the same between the proteins of one strand (an ORF and a
+# miniprot translation of the same locus). Protein positions become sequence positions through the protein's
+# location, three bases per residue (in a miniprot translation with a frameshift the positions after it are a
+# few bases off). Columns: id, input_id, protein (prot_id), product ("orf" or "miniprot:<reference>"), strand,
+# domain (GAG, RT, INT...), label and model (the model's label and full name), score and evalue (of the domain),
+# hmm_cover (fraction of the model aligned), start, end (on the sequence, start < end), aa_start, aa_end.
+hc_domains <- function(outdir, chunks, ids) {
+  cols <- c("id", "input_id", "protein", "product", "strand", "domain", "label", "model", "score", "evalue",
+            "hmm_cover", "start", "end", "aa_start", "aa_end")
+  one <- function(c) {
+    fd <- file.path(outdir, "chunks", c, "prot", "prot.dom")
+    fp <- file.path(outdir, "chunks", c, "prot", "proteins.tsv")
+    if (!file.exists(fd) || !file.exists(fp)) return(NULL)
+    l <- readLines(fd)
+    l <- l[!startsWith(l, "#") & nzchar(l)]
+    if (!length(l)) return(NULL)
+    f <- stringi::stri_split_regex(l, " +", n = 23)
+    d <- data.table(protein = vapply(f, `[`, "", 1), model = vapply(f, `[`, "", 4),
+                    qlen = as.numeric(vapply(f, `[`, "", 6)), evalue = as.numeric(vapply(f, `[`, "", 13)),
+                    score = as.numeric(vapply(f, `[`, "", 14)), h1 = as.numeric(vapply(f, `[`, "", 16)),
+                    h2 = as.numeric(vapply(f, `[`, "", 17)), aa_start = as.integer(vapply(f, `[`, "", 18)),
+                    aa_end = as.integer(vapply(f, `[`, "", 19)))
+    # best of the overlapping hits of each protein
+    setorder(d, protein, -score)
+    d <- d[, {
+      keep <- logical(.N)
+      for (i in seq_len(.N)) {
+        k <- which(keep)
+        ov <- pmax(0L, pmin(aa_end[i], aa_end[k]) - pmax(aa_start[i], aa_start[k]) + 1L)
+        if (!any(ov > 0.5 * pmin(aa_end[i] - aa_start[i] + 1L, aa_end[k] - aa_start[k] + 1L))) keep[i] <- TRUE
+      }
+      .SD[keep]
+    }, by = protein]
+    pr <- hc_tsv(fp)
+    k <- match(d$protein, pr$prot_id)
+    d <- d[!is.na(k)]; k <- k[!is.na(k)]
+    if (!nrow(d)) return(NULL)
+    loc <- pr$location[k]
+    minus <- startsWith(loc, "complement(")
+    span <- mapply(function(lc, mi, a1, a2) {
+      p <- as.integer(stringi::stri_extract_all_regex(lc, "[0-9]+")[[1]])
+      a <- p[c(TRUE, FALSE)]; b <- p[c(FALSE, TRUE)]
+      nt <- unlist(mapply(seq, a, b, SIMPLIFY = FALSE))    # coding bases, ascending
+      if (mi) nt <- rev(nt)                                # in the order they are translated
+      i <- pmin(length(nt), c(3L * (a1 - 1L) + 1L, 3L * a2))
+      range(nt[i])
+    }, loc, minus, d$aa_start, d$aa_end)
+    mf <- stringi::stri_split_fixed(d$model, ":")
+    d[, `:=`(id = pr$entry[k], product = pr$product[k], strand = fifelse(minus, "-", "+"),
+             label = vapply(mf, `[`, "", 1), domain = vapply(mf, function(x) if (length(x) > 1) x[2] else "", ""),
+             hmm_cover = round((h2 - h1 + 1) / qlen, 2), start = span[1, ], end = span[2, ])]
+    d
+  }
+  d <- rbindlist(lapply(chunks, one))
+  if (!nrow(d)) return(as.data.table(setNames(rep(list(character()), length(cols)), cols)))
+  # the same domain found on two proteins of one locus (an ORF and a miniprot translation): the best-scoring
+  setorder(d, id, strand, -score)
+  d <- d[, {
+    keep <- logical(.N)
+    for (i in seq_len(.N)) {
+      k <- which(keep)
+      ov <- pmax(0L, pmin(end[i], end[k]) - pmax(start[i], start[k]) + 1L)
+      if (!any(ov > 0.5 * pmin(end[i] - start[i] + 1L, end[k] - start[k] + 1L))) keep[i] <- TRUE
+    }
+    .SD[keep]
+  }, by = .(id, strand)]
+  d[, input_id := ids$input_id[match(id, ids$id)]]
+  setorder(d, id, start, end)
+  d[, ..cols]
+}
+
 # Classifies the sequences of `input` (FASTA). Writes outdir/classification.tsv and outdir/summary.tsv and
 # returns the classification table. Intermediate files stay in outdir/chunks unless keep = FALSE.
 hmm_classify <- function(input, outdir, libdir, threads = 1L, chunk = NULL, keep = TRUE) {
@@ -1075,6 +1151,7 @@ hmm_classify <- function(input, outdir, libdir, threads = 1L, chunk = NULL, keep
   hc_write(P, file.path(outdir, "prot_calls.tsv")); hc_write(Ti, file.path(outdir, "tir_calls.tsv"))
   hc_write(H, file.path(outdir, "hel_calls.tsv")); hc_write(S, file.path(outdir, "sine_calls.tsv"))
   hc_write(all[, .(id, input_id)], file.path(outdir, "ids.tsv"))
+  hc_write(hc_domains(outdir, names(chs), all[, .(id, input_id)]), file.path(outdir, "domains.tsv"))
   # lib/ holds only the decompressed copies of the models (about 800 MB), not results: always removed
   unlink(file.path(outdir, "lib"), recursive = TRUE)
   if (!keep) unlink(file.path(outdir, c("chunks", "partners")), recursive = TRUE)

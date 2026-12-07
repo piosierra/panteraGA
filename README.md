@@ -82,6 +82,7 @@ In the output folder:
 | `mylib-pantera-rejected.fa` | The consensus sequences rejected by the checks |
 | `mylib-pantera-final.stats.tsv` | One row per element, accepted or rejected: why, homology, TSD, structure, copies per genome ([Stats file](#stats-file)) |
 | `mylib-pantera-copies.tsv` | The copies of each accepted element in the genomes, from the clusters and alignments of the run ([Copies file](#copies-file)) |
+| `mylib-pantera-domains.tsv` | The protein domains found by the classifier on each element, accepted or rejected, with their positions on its consensus: `name`, `domain` (GAG, RT, INT...), `start`, `end`, `strand`, `label` and `model` (the domain model), `score`, `evalue`, `hmm_cover` (fraction of the model aligned) and `product` (the protein they were found on: `orf`, or `miniprot:<reference protein>`). Used by the plots |
 | `alignments/` | The alignment behind each consensus (aligned FASTA, `.fa`), named as the element. The first row, `consensus`, is the consensus on its columns, with `-` in the columns of the flanks and where it has no base. Each copy shows its flanks in lowercase and the insertion in uppercase |
 | `annotations/` | A BED file per genome (`<genome>.bed`) with the copies of the accepted elements found as polymorphic insertions, that is, missing in at least one genome. Columns: contig, start, end, element, score, strand. The score is the per mille of the consensus the copy covers (0 for copies taken from the cluster of another consensus, see the copies file). It is the copies file split by genome: no search of the genomes is made, and insertions present in all genomes are not annotated |
 | `pantera.log` | Log of the run |
@@ -141,6 +142,36 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 | `segment` | The svfind segment (`genome#contig:start-end`, the insertion without flanks) |
 
 Nested insertions and elements classified by similarity to another one are other families and keep their own copies; copies of rejected elements that are part of no accepted one are not listed.
+
+## Plots
+
+`scripts/pantera_plot.R` (in the conda package, `pantera_plot.R`) draws one plot per element of a finished run, after [TEplot](https://github.com/piosierra/TEplot). It reads the run folder only (library, stats, domains and copies files), so it can be run at any time after panteraGA, on all the elements or some:
+
+```
+pantera_plot.R -i mylib_out                 # every accepted element, in mylib_out/plots/
+pantera_plot.R -i mylib_out -e 'Gypsy' -r   # the elements with Gypsy in their name, rejected ones too
+```
+
+Each plot has the self-dotplot of the consensus as a triangle (its base is the sequence; direct repeats are horizontal lines, inverted repeats vertical ones) and, under it and on the same scale:
+
+- the terminal repeat found by panteraGA (LTR or TIR), as bars at both ends;
+- the ORFs longer than `-a` codons (ATG to stop), one lane per strand and frame, with their length above them and the protein domains of the classifier inside them, coloured and named. A domain can lie outside an arrow: the classifier looks for domains in every stretch between two stops, with or without an ATG, and in the translations of reference proteins;
+- the number of copies of the element's own alignment that cover each position of the consensus.
+
+Beside the triangle: the TSD (motif and length, confidence and p-value), copies and loci, the ends of the sequence, GC content and the fraction of the sequence in internal repeats.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `-i, --input` | | Output folder of the run |
+| `-o, --output` | `<input>/plots` | Folder for the plots |
+| `-e, --elements` | all | Only the elements whose name matches this regular expression |
+| `-r, --rejected` | | Also the rejected elements |
+| `-k, --kmer` | 12 | k-mer length of the dotplot |
+| `-a, --min_orf` | 200 | ORFs longer than this many codons are drawn |
+| `-f, --format` | `png` | `png` or `pdf` |
+| `-T, --threads` | 1 | Threads |
+
+It needs the R package ggplot2 (in the conda package from 2.2). For a run made before 2.2 it plots what it finds, without domains or copies.
 
 ## Dfam submission
 

@@ -2426,6 +2426,56 @@ write_annotations <- function(copies, genomes) {
             " genomes"))
 }
 
+# The protein domains of every element of the stats with their positions on its consensus as written in the
+# library (<lib>-pantera-domains.tsv), for the plots (scripts/pantera_plot.R). From the classifier's domains.tsv
+# (hc_domains in scripts/pantera_classify.R), whose positions are on the consensus as it was classified: turned
+# for the elements that stats_tes reverse-complemented (flipped). tes: stats_tes table with final names (no ">"),
+# work ids, flipped and lente. Columns: name, domain, start, end (start < end), strand, label and model (of the
+# domain model), score, evalue, hmm_cover (fraction of the model aligned), product (the protein the domain was
+# found on: "orf", a six-frame ORF, or "miniprot:<reference protein>"). Positions keep the reading frame: start
+# (end, on the - strand) is the first base of a codon.
+write_domains <- function(tes) {
+  cols <- c("name", "domain", "start", "end", "strand", "label", "model", "score", "evalue", "hmm_cover", "product")
+  f <- outf("hmm_classifier", "domains.tsv")
+  d <- if (file.exists(f)) fread(f, sep = "\t", quote = "", na.strings = NULL) else data.table()
+  k <- if (nrow(d)) match(d$input_id, tes$work_id) else integer()
+  d <- d[!is.na(k)]; k <- k[!is.na(k)]
+  if (nrow(d) == 0) {
+    d <- as.data.table(setNames(rep(list(character()), length(cols)), cols))
+  } else {
+    fl <- tes$flipped[k] %in% TRUE
+    L <- tes$lente[k]
+    d[, `:=`(name = tes$name[k], s0 = start, e0 = end)]
+    d[, `:=`(start = as.integer(fifelse(fl, L - e0 + 1, s0)), end = as.integer(fifelse(fl, L - s0 + 1, e0)),
+             strand = fifelse(fl, fifelse(strand == "+", "-", "+"), strand))]
+    # Reading frame: positions on a miniprot translation are a base or two off after a frameshift (hc_domains),
+    # which is another frame. The domain is moved by one base either way when that frame has fewer stop codons
+    # over it (LINE ORF2 domains found through the ORF1-ORF2 frameshift landed in the frame of ORF1).
+    stops_in <- function(sq, a, b, minus) {
+      if (a < 1 || b > nchar(sq) || b - a < 2) return(Inf)
+      x <- substr(sq, a, b)
+      if (minus) x <- rc(x)
+      sum(stri_sub(x, seq.int(1L, nchar(x) - 2L, by = 3L), length = 3L) %in% c("TAA", "TAG", "TGA"))
+    }
+    sq <- toupper(tes$seq[k])
+    moved <- 0L
+    for (i in seq_len(nrow(d))) {
+      n <- vapply(c(0L, -1L, 1L), function(o) stops_in(sq[i], d$start[i] + o, d$end[i] + o, d$strand[i] == "-"), 0)
+      if (n[1] > 0 && min(n) < n[1]) {
+        o <- c(0L, -1L, 1L)[which.min(n)]
+        set(d, i, c("start", "end"), list(d$start[i] + o, d$end[i] + o))
+        moved <- moved + 1L
+      }
+    }
+    if (moved > 0) lx(paste("Domains moved by one base to the frame without stop codons:", moved))
+    d[, ord := k]
+    setorder(d, ord, start, end)
+    d <- d[, ..cols]
+  }
+  fwrite(d, outf(paste0(opt$lib_name, "-pantera-domains.tsv")), sep = "\t")
+  lx(paste("Protein domains written for the plots:", nrow(d), "in", uniqueN(d$name), "elements"))
+}
+
 # Loop 2: one clustering of the loop-1 candidates, then one alignment and consensus per cluster. Returns the
 # consensus table (empty_consensi) in cluster order and the members of the clusters with a consensus
 # (process_cluster_2; empty_members for the columns). With -d both are written (loop2_consensi.tsv,
@@ -3466,6 +3516,7 @@ stats_tes <- function(final, genomes, loop2) {
     }
   }
   write_copies(tes, loop2, dup_map, genomes)
+  write_domains(tes)
   tes[, name := paste0(">", name)]
   
   if ("by_call" %in% names(tes)) {

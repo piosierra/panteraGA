@@ -10,6 +10,7 @@ install -m 644 scripts/pantera_classify.R "${SHARE}/scripts/pantera_classify.R"
 install -m 644 model/label_map.tsv "${SHARE}/model/label_map.tsv"
 install -m 644 model/dfam_classes.tsv "${SHARE}/model/dfam_classes.tsv"
 install -m 755 scripts/pantera_dfam_export.R "${SHARE}/scripts/pantera_dfam_export.R"
+install -m 755 scripts/pantera_plot.R "${SHARE}/scripts/pantera_plot.R"
 install -m 755 scripts/check_dfam_classes.R "${SHARE}/scripts/check_dfam_classes.R"
 
 # HMM libraries from Zenodo -> model/hmm. conda-build may or may not strip the archive's top folder
@@ -21,3 +22,4 @@ cp -r "$(dirname "$(dirname "${PROT}")")" "${SHARE}/model/hmm"
 # Relative symlink so the package stays relocatable
 ln -s "../share/${PKG_NAME}-${PKG_VERSION}/panteraGA" "${PREFIX}/bin/panteraGA"
 ln -s "../share/${PKG_NAME}-${PKG_VERSION}/scripts/pantera_dfam_export.R" "${PREFIX}/bin/pantera_dfam_export.R"
+ln -s "../share/${PKG_NAME}-${PKG_VERSION}/scripts/pantera_plot.R" "${PREFIX}/bin/pantera_plot.R"

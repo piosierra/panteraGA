@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Plots
+- New `scripts/pantera_plot.R` (installed as `pantera_plot.R`): one plot per element of a finished run, after TEplot: the self-dotplot of the consensus with, on the same scale, its terminal repeat, its ORFs with the protein domains inside them, and the copies covering each position; beside it the TSD (motif, length, confidence, p-value), copies and loci. It reads the run folder only, so it can be run at any time after panteraGA. See "Plots" in the README. New dependency: `r-ggplot2`.
+- New output `<lib>-pantera-domains.tsv`, kept in every run: the protein domains of each element with their positions on its consensus. The classifier writes them (`domains.tsv` in `hmm_classifier/`) before its working files are removed.
+
 ### Dfam export
 - The export writes the TSD's confidence, with its length, motif, p-value and source, in a `CC` line (`TD` has room for the motif only), for every element with a TSD. A TSD with a length and no motif is written in `TD` as Ns of that length, as Dfam asks.
 - The export checks first that the run has what it needs (copies file, Dfam columns, consensus rows) and, for a run of an earlier version, lists what is missing and how to run again. Authors with the ORCID after the name and taxa written with `_` or `-` for the space are refused. `-o` can be a folder.

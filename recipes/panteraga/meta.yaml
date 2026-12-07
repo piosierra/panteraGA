@@ -27,6 +27,7 @@ requirements:
     - r-ape
     - r-stringi
     - r-data.table
+    - r-ggplot2
     - bioconductor-biostrings
     - mafft
     - blast >=2.12  # blastn, makeblastdb, dustmasker (-mt_mode needs 2.12)
