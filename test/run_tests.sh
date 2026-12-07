@@ -1,6 +1,7 @@
 #!/bin/bash
-# Runs panteraGA on the two test genomes (about 3 minutes with 2 threads), exports the library for Dfam and checks
-# every output against the genomes with test/check_run.R.
+# Runs panteraGA on the two test genomes (about 4 minutes with 2 threads), exports the library for Dfam, checks
+# every output against the genomes with test/check_run.R, and checks that the structure rules run alone (-S) on
+# the files the run kept give the same library.
 #
 #   test/run_tests.sh [output folder] [threads]
 #
@@ -14,11 +15,17 @@ THREADS="${2:-2}"
 if [ -e "$OUT" ]; then echo "$OUT exists: give a new folder" >&2; exit 1; fi
 
 cd "$REPO"
-scripts/run_dev.sh -g test/glist -b test -o "$OUT" -T "$THREADS" -A -P
+scripts/run_dev.sh -g test/glist -b test -o "$OUT" -T "$THREADS" -A -P -d
 printf 'Amel.fa.gz\tGCA_003254395.2\nAmau.fa.gz\tGCA_000000000.1\n' > "$OUT/accessions.tsv"   # the second is a placeholder
 "$ENV_PREFIX/bin/Rscript" scripts/pantera_dfam_export.R -i "$OUT" -u "Test Author" -t "Apis mellifera" -a "$OUT/accessions.tsv" -n
 "$ENV_PREFIX/bin/Rscript" test/check_run.R -i "$OUT" -g test/glist -s "$OUT/test-dfam.stk" -a "$OUT/accessions.tsv"
 n=$(find "$OUT/plots" -type f 2>/dev/null | wc -l)
 if [ "$n" -eq 0 ]; then echo "FAIL no plots in $OUT/plots" >&2; exit 1; fi
 echo "ok   plots        $n files"
-echo "Output kept in $OUT"
+# The structure rules alone, on what the run kept in rules_replay/ (-d), must give the same files
+scripts/run_dev.sh -b test -o "$OUT.rules" -T "$THREADS" -S "$OUT"
+for f in test-pantera-final.stats.tsv test-pantera-final.fa test-pantera-rejected.fa test-pantera-copies.tsv test-pantera-domains.tsv; do
+  if ! cmp -s "$OUT/$f" "$OUT.rules/$f"; then echo "FAIL rules replay: $f differs from the run" >&2; exit 1; fi
+done
+echo "ok   rules replay 5 files equal to those of the run"
+echo "Output kept in $OUT and $OUT.rules"

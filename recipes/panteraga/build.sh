@@ -12,6 +12,7 @@ install -m 644 model/dfam_classes.tsv "${SHARE}/model/dfam_classes.tsv"
 install -m 755 scripts/pantera_dfam_export.R "${SHARE}/scripts/pantera_dfam_export.R"
 install -m 755 scripts/pantera_plot.R "${SHARE}/scripts/pantera_plot.R"
 install -m 755 scripts/check_dfam_classes.R "${SHARE}/scripts/check_dfam_classes.R"
+install -m 755 scripts/rule_coverage.R "${SHARE}/scripts/rule_coverage.R"
 
 # HMM libraries from Zenodo -> model/hmm. conda-build may or may not strip the archive's top folder
 # (pantera_hmm_v2/), so the library folder is located by its protein file.

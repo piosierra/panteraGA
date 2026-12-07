@@ -4,7 +4,7 @@
 # segments found in FastGA whole genome alignments between two or more genomes.
 # https://github.com/piosierra/panteraGA  (MIT licence)
 
-pantera_version <- "2.2.0"
+pantera_version <- "2.2.1-dev"
 options(warn = 0)
 
 # In containers (Apptainer/Singularity), /etc/localtime is often a copy of the
@@ -301,6 +301,7 @@ read_pars <- function() {
       "annotate",       "A", 0, "logical",   "Write annotations/: a BED file per genome with the polymorphic copies of each accepted element",
       "plots",          "P", 0, "logical",   "Draw a plot of each accepted element at the end of the run (plots/; scripts/pantera_plot.R can also be run later)",
       "replay",         "R", 1, "character", "Start at loop 2 with the clusters of an earlier run made with -d (its output folder): reproducible tests of everything after the clustering",
+      "rules_replay",   "S", 1, "character", "Run the structure rules only, on the consensi of an earlier run made with -d (its output folder, with rules_replay/); -g is not needed",
       "debug",          "d", 0, "logical",   "Keep intermediate files",
       "verbose",        "v", 0, "logical",   "Show log messages on screen",
       "version",        "V", 0, "logical",   "Show the version and exit",
@@ -325,6 +326,21 @@ read_pars <- function() {
   if (!is.null(opt$version)) {
     cat("panteraGA", pantera_version, "\n")
     q(status = 0)
+  }
+
+  if (is.null(opt$rules_replay)) {
+    opt$rules_replay <- ""
+  }
+  if (nzchar(opt$rules_replay)) {
+    opt$rules_replay <- normalizePath(opt$rules_replay, mustWork = FALSE)
+    if (!is.null(opt$replay)) {
+      stop("[--rules_replay|-S] and [--replay|-R] cannot be used together")
+    }
+    if (!file.exists(file.path(opt$rules_replay, "rules_replay", "inputs.rds"))) {
+      stop("[--rules_replay|-S] ", opt$rules_replay, " has no rules_replay/inputs.rds (make the earlier run with -d, ",
+           "panteraGA 2.2.1 or later)")
+    }
+    if (is.null(opt$genomes)) opt$genomes <- ""
   }
 
   if (is.null(opt$genomes)) {
@@ -413,6 +429,9 @@ read_pars <- function() {
     if (normalizePath(opt$output_folder, mustWork = FALSE) == opt$replay) {
       stop("[--replay|-R] needs an output folder (-o) other than the run it replays")
     }
+  }
+  if (nzchar(opt$rules_replay) && normalizePath(opt$output_folder, mustWork = FALSE) == opt$rules_replay) {
+    stop("[--rules_replay|-S] needs an output folder (-o) other than the run it replays")
   }
 
   if (is.null(opt$seed)) {
@@ -979,6 +998,7 @@ init_pantera <- function() {
   lx(paste("Clustering: MMseqs2", system("mmseqs version", intern = TRUE)[1], "easy-linclust, k-mers per sequence",
            clust_cfg$kmer_per_seq, "; loop 2 alignment: MAFFT FFT-NS-2"))
   if (nzchar(opt$replay)) lx(paste("Replay of the loop-2 clusters of (-R):", opt$replay))
+  if (nzchar(opt$rules_replay)) lx(paste("Replay of the structure rules on the consensi of (-S):", opt$rules_replay))
   lx(paste("Minimum size of flanking sequences:",
              if (opt$flank_auto) "automatic" else opt$flanking))
   lx(paste("Flank quantile discarded:", opt$flank_quantile))
@@ -1291,6 +1311,62 @@ make_alignments <- function(glist) {
     for (gdb in sources) drop_gix(gdb)
   }
   return(genomes)
+}
+
+# Replay of the structure rules (-S). A run made with -d keeps, in rules_replay/, what stats_tes needs: the
+# classified consensi, the clusters' members with their flanks, the genome names, the protein domains and the hits
+# of its BLAST searches. -S <that run's folder> starts at stats_tes with them: the rules and the options they read
+# (-e, -c, -p) can be changed and tried in seconds, with no genomes, on runs of any size. With the same code and
+# options the stats, library, copies and domains files are identical to those of the run. The alignments are not
+# kept, so a rules replay has no alignments/ and cannot be exported for Dfam.
+rules_replay_dir <- function(...) outf("rules_replay", ...)
+
+save_rules_inputs <- function(final, genomes, loop2) {
+  dir.create(rules_replay_dir(), showWarnings = FALSE)
+  saveRDS(list(version = pantera_version, genomes = genomes, final = final, loop2 = loop2,
+               seg_flanks = seg_flanks[name %chin% loop2$members$name]),
+          rules_replay_dir("inputs.rds"))
+  f <- outf("hmm_classifier", "domains.tsv")
+  if (file.exists(f)) file.copy(f, rules_replay_dir("domains.tsv"), overwrite = TRUE)
+}
+
+load_rules_inputs <- function() {
+  rr <- readRDS(file.path(opt$rules_replay, "rules_replay", "inputs.rds"))
+  lx(paste0("Replaying the structure rules on the ", nrow(rr$final), " consensi of ", opt$rules_replay,
+            " (panteraGA ", rr$version, ", ", length(rr$genomes), " genomes)"))
+  f <- file.path(opt$rules_replay, "rules_replay", "domains.tsv")
+  if (file.exists(f)) {
+    dir.create(outf("hmm_classifier"), showWarnings = FALSE)
+    file.copy(f, outf("hmm_classifier", "domains.tsv"), overwrite = TRUE)
+  }
+  rr
+}
+
+# A BLAST search of the structure rules, with their settings (extra: other arguments). With -d its hits are kept
+# in rules_replay/blast_<tag>.rds with the checksums of the query and database; with -S they are read from the
+# replayed run when the checksums are those of the files of this run (the sequences and their order are the
+# same), and searched again otherwise (e.g. after a change in how elements are oriented).
+rules_blast <- function(tag, query, db, extra = "") {
+  key <- paste(c(unname(tools::md5sum(c(query, db))), extra), collapse = ":")
+  hits <- NULL
+  if (nzchar(opt$rules_replay)) {
+    f <- file.path(opt$rules_replay, "rules_replay", paste0("blast_", tag, ".rds"))
+    saved <- if (file.exists(f)) readRDS(f) else NULL
+    if (!is.null(saved) && identical(saved$key, key)) hits <- saved$hits
+    lx(paste0("BLAST (", tag, "): ", if (is.null(hits)) "searched again (the replayed run has no hits saved for these sequences)"
+              else "hits of the replayed run"))
+  }
+  if (is.null(hits)) {
+    hits <- fread(cmd = paste0("blastn -query ", shQuote(query), " -db ", shQuote(db), " -task blastn -num_threads ",
+                               opt$threads, " -mt_mode 1", extra,
+                               " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"),
+                  header = FALSE)
+  }
+  if (opt$debug) {
+    dir.create(rules_replay_dir(), showWarnings = FALSE)
+    saveRDS(list(key = key, hits = hits), rules_replay_dir(paste0("blast_", tag, ".rds")))
+  }
+  copy(hits)
 }
 
 # -R: the inputs of loop 2 from an earlier run made with -d (its output folder): the loop-1 candidates, the
@@ -2051,10 +2127,7 @@ orient_by_container <- function(tes, temp) {
   wfasta(tes[cand, .(paste0(">", sub("^>", "", gsub("#.*", "", name))), seq)], fq)
   wfasta(tes[!cand, .(paste0(">", sub("^>", "", gsub("#.*", "", name))), seq)], fd)
   system(paste0("makeblastdb -in ", shQuote(fd), " -dbtype nucl 1> /dev/null"))
-  h <- fread(cmd = paste0("blastn -query ", shQuote(fq), " -db ", shQuote(fd), " -task blastn -num_threads ",
-                          opt$threads, " -mt_mode 1", " -dbsize ", format(sum(nchar(tes$seq)), scientific = FALSE),
-                          " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"),
-             header = FALSE)
+  h <- rules_blast("orient", fq, fd, paste0(" -dbsize ", format(sum(nchar(tes$seq)), scientific = FALSE)))
   unlink(c(fq, paste0(fd, c("", ".nhr", ".nin", ".nsq", ".ndb", ".not", ".ntf", ".nto", ".njs"))))
   if (nrow(h) == 0) return(tes)
   setnames(h, c("q", "s", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart", "send", "evalue",
@@ -2805,10 +2878,7 @@ stats_tes <- function(final, genomes, loop2) {
   contain_pairs <- data.table(small = character(), big = character())
   nested_pairs <- data.table(small = character(), big = character())
   red_pairs <- data.table(a = character(), b = character())
-  te_data <- fread(cmd = paste0("blastn -query ", shQuote(tmp_tes), " -db ", shQuote(tmp_tes),
-                                " -task blastn -num_threads ",
-                                opt$threads, " -mt_mode 1",
-                                " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"), header = F)
+  te_data <- rules_blast("self", tmp_tes, tmp_tes)
   if (nrow(te_data) > 0) {
     colnames(te_data) <- c("qseqid", "sseqid", "pident", "length", "mismatch",
                            "gapopen", "qstart", "qend", "sstart", "send",
@@ -2978,10 +3048,7 @@ stats_tes <- function(final, genomes, loop2) {
     if (nrow(tl) > 0) {
       tmp_trim <- file.path(temp, "tmp-trim")
       wfasta(tl[, .(paste0(">", name), seq)], tmp_trim)
-      th <- fread(cmd = paste0("blastn -query ", shQuote(tmp_trim), " -db ", shQuote(tmp_tes),
-                               " -task blastn -num_threads ", opt$threads, " -mt_mode 1",
-                               " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"),
-                  header = FALSE)
+      th <- rules_blast("trim", tmp_trim, tmp_tes)
       if (nrow(th) > 0) {
         setnames(th, c("qseqid", "sseqid", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart",
                        "send", "evalue", "bitscore"))
@@ -3643,6 +3710,7 @@ cleanup <- function() {
 #   loop2       consensus table and cluster members of loop 2 (cluster_results)
 #   seg_flanks  flank lengths and empty-site overlap of every segment (read_poly), used by
 #               seg_flank_lengths and seg_overlaps
+#   final       classified consensi (classify_tes), the input of the structure rules
 # All files are written in the output folder (outf); the working directory never changes.
 
 invisible(tryCatch({get_libs()}, error = function(err) {
@@ -3663,7 +3731,16 @@ set.seed(opt$seed)
 
 seg_flanks <- data.table(name = character(), lx = numeric(), rx = numeric(), ov = numeric())
 
-if (nzchar(opt$replay)) {
+rules_only <- nzchar(opt$rules_replay)
+if (rules_only) {
+  invisible(tryCatch({
+    rr <- load_rules_inputs()
+    genomes <- rr$genomes; seg_flanks <- rr$seg_flanks; loop2 <- rr$loop2; final <- rr$final
+    rm(rr)
+  }, error = function(err) {
+    end_pantera(paste("Rules replay error ->",geterrmessage()))
+  }))
+} else if (nzchar(opt$replay)) {
   invisible(tryCatch({genomes <- replay_inputs()}, error = function(err) {
     end_pantera(paste("Replay error ->",geterrmessage()))
   }))
@@ -3683,18 +3760,25 @@ if (nzchar(opt$replay)) {
 # do not sort the whole table each time (mult = "first" keeps the first row of a name, setkey being stable)
 setkey(seg_flanks, name)
 
-if (!nzchar(opt$replay)) {
+if (!nzchar(opt$replay) && !rules_only) {
   invisible(tryCatch({find_repeats()}, error = function(err) {
     end_pantera(paste("Error round 1 ->",geterrmessage()))
   }))
 }
 
-invisible(tryCatch({loop2 <- cluster_results()}, error = function(err) {
-  end_pantera(paste("Error round 2 ->",geterrmessage()))
-}))
-invisible(tryCatch({final <- classify_tes(loop2$consensi)}, error = function(err) {
-  end_pantera(paste("Error Classification ->",geterrmessage()))
-}))
+if (!rules_only) {
+  invisible(tryCatch({loop2 <- cluster_results()}, error = function(err) {
+    end_pantera(paste("Error round 2 ->",geterrmessage()))
+  }))
+  invisible(tryCatch({final <- classify_tes(loop2$consensi)}, error = function(err) {
+    end_pantera(paste("Error Classification ->",geterrmessage()))
+  }))
+}
+if (opt$debug) {
+  invisible(tryCatch({save_rules_inputs(final, genomes, loop2)}, error = function(err) {
+    end_pantera(paste("Error saving the rules replay ->",geterrmessage()))
+  }))
+}
 invisible(tryCatch({stats_tes(final, genomes, loop2)}, error = function(err) {
   end_pantera(paste("Error Stats ->",geterrmessage()))
 }))
