@@ -293,14 +293,12 @@ read_pars <- function() {
       "min_polya",      "p", 1, "integer",   "Min length of a 3' tail (polyA or short tandem repeat) [10]",
       "flanking",       "f", 1, "integer",   "Min length of the flanks of a segment [automatic, see -q]",
       "flank_quantile", "q", 1, "double",    "Without -f: fraction of segments with the shortest flanks to discard [0.05]",
-      "anno_coverage",  "a", 1, "double",    "Min fraction of an element covered by a hit, for annotation [0.80]",
-      "anno_identity",  "z", 1, "double",    "Min identity of a hit, and min length ratio hit/element, for annotation [0.80]",
       "seed",           "r", 1, "integer",   "Random seed for the TIR test; the same data and seed give the same results [1]",
       "tandem_mask",    "t", 0, "logical",   "Soft mask the tandem arrays found by FasTAN before aligning (FastGA -M); the default, kept for old command lines",
       "no_tandem_mask", "N", 0, "logical",   "Do not mask tandem arrays before aligning (masking is the default; faster with satellite-rich genomes)",
       "tandem_min_len", "w", 1, "integer",   "Min length of the tandem arrays masked, in bp; 0 masks them all [1000]",
       "keep_alignments","k", 0, "logical",   "Keep the FastGA alignments (.1aln)",
-      "annotate",       "A", 0, "logical",   "Write a BED file per genome with the copies of each accepted element (annotations/); slow with large genomes",
+      "annotate",       "A", 0, "logical",   "Does nothing: the annotations (annotations/) are always written; kept for old command lines",
       "replay",         "R", 1, "character", "Start at loop 2 with the clusters of an earlier run made with -d (its output folder): reproducible tests of everything after the clustering",
       "debug",          "d", 0, "logical",   "Keep intermediate files",
       "verbose",        "v", 0, "logical",   "Show log messages on screen",
@@ -401,14 +399,6 @@ read_pars <- function() {
     opt$flank_quantile <- 0.05
   }
 
-  if (is.null(opt$anno_coverage)) {
-    opt$anno_coverage <- 0.80
-  }
-
-  if (is.null(opt$anno_identity)) {
-    opt$anno_identity <- 0.80
-  }
-
   if (is.null(opt$replay)) {
     opt$replay <- ""
   }
@@ -443,10 +433,6 @@ read_pars <- function() {
 
   if (is.null(opt$keep_alignments)) {
     opt$keep_alignments <- FALSE
-  }
-
-  if (is.null(opt$annotate)) {
-    opt$annotate <- FALSE
   }
 
   if (is.null(opt$debug)) {
@@ -972,7 +958,6 @@ init_pantera <- function() {
   lx(paste("Min. sequences to create a consensus:", opt$min_cluster))
   lx(paste("Min. copies in one genome to pass:", opt$min_copies))
   lx(paste("Min. polyA length:", opt$min_polya))
-  lx(paste("Annotation coverage / identity:", opt$anno_coverage, "/", opt$anno_identity))
   lx(paste("Max fraction of Ns in consensi:", opt$max_cons_ns))
   lx(paste("Max fraction of Ns in segments:", opt$max_ns))
   lx(paste("Clustering: MMseqs2", system("mmseqs version", intern = TRUE)[1], "easy-linclust, k-mers per sequence",
@@ -987,7 +972,6 @@ init_pantera <- function() {
              if (opt$tandem_min_len > 0) paste(opt$tandem_min_len, "bp") else "all"))
   }
   lx(paste("Keep alignments:", opt$keep_alignments))
-  lx(paste("Genome annotation (-A):", opt$annotate))
   lx(paste("Debug (keep intermediates):", opt$debug))
   lx(paste("Random seed:", opt$seed))
   
@@ -2312,17 +2296,20 @@ same_strand <- function(a, b, k = 11L) {
 # part of the copy inside the consensus columns of its alignment (member_spans). Copies that are not a row of
 # an alignment (copy same_locus or identical) take the edges of the aligned copy of their locus, measured from
 # the ends of the insertion (swapped for a copy on the other strand from it, members column opp). strand is that of the family's consensus in the library. cons_start and cons_end
-# (consensus positions covered) are given for the family's own cluster only.
+# (consensus positions covered) are given for the family's own cluster only; cons_len is the length of the
+# family's consensus.
 # tes: stats_tes table with final names (no ">"), work ids, pass, flipped, cluster_id and the columns redundant,
 # container, partner, partner_type, fragment_of (final names). dup_map: cluster_id of each consensus removed as
 # near-identical and the work id of the one kept.
-write_copies <- function(tes, loop2, dup_map) {
+write_copies <- function(tes, loop2, dup_map, genomes) {
   out_file <- outf(paste0(opt$lib_name, "-pantera-copies.tsv"))
-  cols <- c("family", "genome", "contig", "start", "end", "strand", "cons_start", "cons_end", "relation",
+  cols <- c("family", "genome", "contig", "start", "end", "strand", "cons_start", "cons_end", "cons_len", "relation",
             "source", "copy", "locus", "segment")
   empty <- function() {
-    fwrite(as.data.table(setNames(rep(list(character()), length(cols)), cols)), out_file, sep = "\t")
+    out <- as.data.table(setNames(rep(list(character()), length(cols)), cols))
+    fwrite(out, out_file, sep = "\t")
     lx("Copies of the accepted families: 0")
+    write_annotations(out, genomes)
     invisible(NULL)
   }
   cons <- loop2$consensi
@@ -2391,7 +2378,8 @@ write_copies <- function(tes, loop2, dup_map) {
   mem[, strand := fifelse(xor(rrev, crev), "-", "+")]
   mem[, `:=`(cons_start = fifelse(relation != "self", NA_integer_, fifelse(crev, fam_len - rce + 1L, rcs)),
              cons_end = fifelse(relation != "self", NA_integer_, fifelse(crev, fam_len - rcs + 1L, rce)))]
-  out <- mem[, .(family, genome, contig, start, end, strand, cons_start, cons_end, relation, source, copy,
+  out <- mem[, .(family, genome, contig, start, end, strand, cons_start, cons_end, cons_len = fam_len, relation,
+                 source, copy,
                  locus = sub("^>", "", locus), segment = sub("^>", "", name))]
   setorder(out, genome, contig, start, end)
   fwrite(out, out_file, sep = "\t", scipen = 50)
@@ -2399,7 +2387,32 @@ write_copies <- function(tes, loop2, dup_map) {
             sum(out$relation == "self"), ", from other clusters: ", sum(out$relation != "self"),
             "; not a row of an alignment: ", sum(out$copy != "aligned"), "); with no base in the consensus, left out: ",
             n_none))
+  write_annotations(out, genomes)
   invisible(out)
+}
+
+# The annotation of each genome (annotations/<genome>.bed, the genome's file name without .fa/.fasta/.fna and
+# .gz): the copies of the accepted families in it, from the copies table (write_copies), so only insertions found
+# as polymorphic, i.e. missing in at least one genome. BED6: contig, start, end, family, score, strand; the score
+# is the per mille of the consensus the copy covers (0 for the copies taken from another cluster, whose
+# consensus positions are not known). A genome with no copy gets an empty file.
+write_annotations <- function(copies, genomes) {
+  dir.create(outf("annotations"), showWarnings = FALSE)
+  bed_name <- function(g) paste0(sub("\\.(fa|fasta|fna)$", "", sub("\\.gz$", "", g), ignore.case = TRUE), ".bed")
+  copies <- copy(copies)
+  copies[, score := as.integer(round(1000 * (as.numeric(cons_end) - as.numeric(cons_start) + 1) / as.numeric(cons_len)))]
+  copies[is.na(score), score := 0L]
+  copies[score > 1000L, score := 1000L]
+  for (g in union(genomes, unique(copies$genome))) {
+    bed <- copies[genome == g]
+    if (nrow(bed) > 0) {
+      bed <- bed[, .(contig, start, end, family, score, strand)]
+      setorder(bed, contig, start, end)
+    } else bed <- data.table()
+    fwrite(bed, outf("annotations", bed_name(g)), sep = "\t", col.names = FALSE, scipen = 50)
+  }
+  lx(paste0("Annotations written (annotations/): ", nrow(copies), " copies in ", length(union(genomes, unique(copies$genome))),
+            " genomes"))
 }
 
 # Loop 2: one clustering of the loop-1 candidates, then one alignment and consensus per cluster. Returns the
@@ -3441,7 +3454,7 @@ stats_tes <- function(final, genomes, loop2) {
       if (isTRUE(tes$flipped[k])) rc_alignment(new_aln)   # match the library orientation
     }
   }
-  write_copies(tes, loop2, dup_map)
+  write_copies(tes, loop2, dup_map, genomes)
   tes[, name := paste0(">", name)]
   
   if ("by_call" %in% names(tes)) {
@@ -3495,38 +3508,6 @@ stats_tes <- function(final, genomes, loop2) {
          quote = F, row.names = F, sep = "\t")
 }
 
-
-produce_annotation <- function() {
-  lx("Obtaining annotations")
-  lib_fa <- outf(paste0(opt$lib_name, "-pantera-final.fa"))
-  db <- outf("anno", "pan")
-  dir.create(outf("anno"), showWarnings = FALSE)
-  system(paste0("makeblastdb -in ", shQuote(outf("pantera_lib_0.fa")), " -out ", shQuote(db),
-                " -dbtype nucl 1> /dev/null"))
-  te_data <- fread(cmd= paste0("blastn -query ", shQuote(lib_fa), " -db ", shQuote(db),
-                               " -task blastn -num_threads ", opt$threads, " -mt_mode 1",
-                               " -evalue 500 -outfmt 6"), header = F)
-  polys <- ffasta(lib_fa)
-  polys[,l:=nchar(seq)]
-  polys$seq <- NULL
-  polys[,name:=gsub(">","",name)]
-  te_data <- merge(te_data,polys,  by.x="V1", by.y ="name")
-  te_data[,p:=V4/l]
-  te_data <- te_data[(p>=opt$anno_coverage) & (V3>= 100*opt$anno_identity)]
-  te_data[,start:=gsub("-.*","",gsub(".*:","",V2))]
-  te_data[,end:=gsub(".*-","",V2)]
-  te_data[,l2:=as.numeric(end)-as.numeric(start)]
-  te_data[,d2:=l2/l]
-  te_data <- te_data[d2>= opt$anno_identity & d2<= (2-opt$anno_identity)]
-  annotations <- te_data[order(-V4),.(names = paste(V1, collapse = " | ")), V2]
-  annotations[,gen:=gsub("#.*","",V2)]
-  annotations[,chr:=gsub(":.*","",gsub(".*#","",V2))]
-  annotations[,start:=gsub("-.*","",gsub(".*:","",V2))]
-  annotations[,end:=gsub(".*-","",V2)]
-  dir.create(outf("annotations"), showWarnings = FALSE)
-  lapply(unique(annotations$gen), function(x) {fwrite(annotations[gen==x,c("chr","start","end", "names")], outf("annotations", paste0(x, ".bed")), col.names = F, sep ="\t")})
-  unlink(outf("anno"), recursive=TRUE)
-}
 # Deletes the intermediate files. With -d they all stay, to follow a segment through the run: pantera_lib_0.fa
 # (all segments), segments_candidates.fa (loop 1 output), the consensi before classification, the classifier's
 # files (hmm_classifier/), the alignments of consensi that are not in the stats (alignments/cluster_*.fa), the FastGA
@@ -3613,13 +3594,6 @@ invisible(tryCatch({final <- classify_tes(loop2$consensi)}, error = function(err
 invisible(tryCatch({stats_tes(final, genomes, loop2)}, error = function(err) {
   end_pantera(paste("Error Stats ->",geterrmessage()))
 }))
-# Genome annotation only with -A: a blastn of the library against every segment, the slowest step with large
-# genomes (3 h 44 min of 8 h 17 min for a 10 Gb amphibian)
-if (opt$annotate) {
-  invisible(tryCatch({produce_annotation()}, error = function(err) {
-    end_pantera(paste("Error Annotation ->",geterrmessage()))
-  }))
-}
 invisible(tryCatch({cleanup()}, error = function(err) {
   end_pantera(paste("Error cleaning up ->",geterrmessage()))
 }))

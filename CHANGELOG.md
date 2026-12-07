@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Annotations
+- `annotations/` is written in every run: a BED file per genome with the copies of the accepted elements found as polymorphic insertions (missing in at least one genome), from the copies file, with strand and a score (per mille of the consensus covered). No search is made, so it adds no time.
+- The earlier annotation (`-A`: a blastn of the library against every segment, 3 h 44 min of 8 h 17 min for a 10 Gb amphibian) is removed, and with it `-a/--anno_coverage` and `-z/--anno_identity`, which now give an error. `-A` is still accepted and does nothing. The earlier files were named `<genome file>.bed` (`Amel.fa.gz.bed`), had no strand, and listed every segment the library hit, polymorphic or not, with all the elements hitting it in one field; the new ones are `<genome>.bed` (`Amel.bed`), one row per copy.
+- The copies file has a new column `cons_len`, the length of the element's consensus.
+
 ### Copies of each family
 - New output `<lib>-pantera-copies.tsv`: the copies of each accepted element in every genome, with their coordinates, strand and (for the element's own cluster) the consensus positions covered, taken from the loop 2 alignments. An element also gets the copies of the clusters whose consensus was removed for it (identical or near-identical consensus) or rejected as part of it (redundant, contained, solo LTR, internal deletion, 3' fragment). See "Copies file" in the README. It is the base of the genome annotations and the Dfam export.
 - Segments identical to another one, flanks included (the same insertion in two genomes, or a copy in a segmental duplication) were dropped before loop 2 and counted nowhere. They are still not aligned, but each is now a copy at the locus of its twin: it counts in `cluster_size` and in its genome's column, not in `loci`, and is listed in the copies file (`copy` `identical`). Counts per genome can go up, so the min-copies rule (`-e`) can accept elements it rejected.
