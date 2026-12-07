@@ -2946,10 +2946,10 @@ stats_tes <- function(final, genomes, loop2) {
     ### TIR, LTR detection END
     
     # Mark as PASS LTR and TIR elements matching their class.
-    good_ltr <- te_data[grepl("#LTR", qseqid) & type == "LTR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap & length > rules_cfg$ltr_min_len]$qseqid
+    good_ltr <- te_data[is_class(qseqid, "LTR") & type == "LTR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap & length > rules_cfg$ltr_min_len]$qseqid
     # (a "TIR" over most of the element is a palindrome or a palindromic array: not a TIR; the terminal-TIR finder
     # looks for one at its ends below)
-    good_tir <- te_data[grepl("#DNA", qseqid) & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap &
+    good_tir <- te_data[is_class(qseqid, "DNA") & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap &
                           length <= rules_cfg$pal_frac * lente]$qseqid
     
     tes <- merge(tes[, name := gsub(">", "", name)],
@@ -3099,8 +3099,8 @@ stats_tes <- function(final, genomes, loop2) {
                                      lsgap < rules_cfg$end_gap & rsgap < rules_cfg$end_gap &
                                      lqgap < rules_cfg$end_gap & rqgap < rules_cfg$end_gap]
     # Only Unknowns: a homology call is not overridden by similarity to another element
-    tir_reco1 <- te_data_mix_tir[grepl("#Unknown", qseqid) & grepl("DNA", sseqid)]
-    tir_reco2 <- te_data_mix_tir[grepl("#Unknown", sseqid) & grepl("DNA", qseqid)]
+    tir_reco1 <- te_data_mix_tir[is_class(qseqid, "Unknown") & is_class(sseqid, "DNA")]
+    tir_reco2 <- te_data_mix_tir[is_class(sseqid, "Unknown") & is_class(qseqid, "DNA")]
     tir_reco <- data.table(name = c(tir_reco1$qseqid, tir_reco2$sseqid), sf = te_class(c(tir_reco1$sseqid, tir_reco2$qseqid)))
     tir_reco <- tir_reco[!duplicated(name)]          # one new class per element
     lx(paste("Unknown elements reclassified as DNA:", nrow(tir_reco)))
@@ -3111,8 +3111,8 @@ stats_tes <- function(final, genomes, loop2) {
     te_data_mix_ltr <- te_data_mix[(qseqid %in% good_ltr | sseqid %in% good_ltr) &
                                      ((lsgap < rules_cfg$end_gap & rsgap < rules_cfg$end_gap) |
                                         (lqgap < rules_cfg$end_gap & rqgap < rules_cfg$end_gap))]
-    ltr_reco1 <- te_data_mix_ltr[grepl("#Unknown", qseqid) & grepl("LTR", sseqid)]
-    ltr_reco2 <- te_data_mix_ltr[grepl("#Unknown", sseqid) & grepl("LTR", qseqid)]
+    ltr_reco1 <- te_data_mix_ltr[is_class(qseqid, "Unknown") & is_class(sseqid, "LTR")]
+    ltr_reco2 <- te_data_mix_ltr[is_class(sseqid, "Unknown") & is_class(qseqid, "LTR")]
     ltr_reco <- data.table(name = c(ltr_reco1$qseqid, ltr_reco2$sseqid), sf = te_class(c(ltr_reco1$sseqid, ltr_reco2$qseqid)))
     ltr_reco <- ltr_reco[!duplicated(name)]          # one new class per element
     lx(paste("Unknown elements reclassified as LTR:", nrow(ltr_reco)))
