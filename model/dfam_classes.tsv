@@ -1,0 +1,300 @@
+dfam_id	dfam_path	repeatmasker	assignable	dfam_classification
+DFC:0000001	Accidental		FALSE	1.0.0
+DFC:0000002	Accidental;Normally_Non-integrating_Virus	Other/DNA_virus	TRUE	1.0.0
+DFC:0000003	Artifact	ARTEFACT	TRUE	1.0.0
+DFC:0000004	Interspersed_Repeat		FALSE	1.0.0
+DFC:0000005	Interspersed_Repeat;Pseudogene		FALSE	1.0.0
+DFC:0000006	Interspersed_Repeat;Pseudogene;RNA	RNA	TRUE	1.0.0
+DFC:0000007	Interspersed_Repeat;Pseudogene;RNA;rRNA	rRNA	TRUE	1.0.0
+DFC:0000008	Interspersed_Repeat;Pseudogene;RNA;scRNA	scRNA	TRUE	1.0.0
+DFC:0000009	Interspersed_Repeat;Pseudogene;RNA;snRNA	snRNA	TRUE	1.0.0
+DFC:0000010	Interspersed_Repeat;Pseudogene;RNA;tRNA	tRNA	TRUE	1.0.0
+DFC:0000011	Interspersed_Repeat;Transposable_Element		FALSE	1.0.0
+DFC:0000012	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition		FALSE	1.0.0
+DFC:0000013	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;DNA_Polymerase		FALSE	1.0.0
+DFC:0000014	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;DNA_Polymerase;Casposon	DNA/Casposons	TRUE	1.0.0
+DFC:0000015	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;DNA_Polymerase;Maverick	DNA/Maverick	TRUE	1.0.0
+DFC:0000016	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;DNA_Polymerase;Maverick;Maverick-Mavirus	DNA/Maverick-Mavirus	TRUE	1.0.0
+DFC:0000017	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Helicase	RC	TRUE	1.0.0
+DFC:0000018	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Helicase;Helentron	RC/Helentron	TRUE	1.0.0
+DFC:0000019	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Helicase;Helitron-1	RC/Helitron	TRUE	1.0.0
+DFC:0000020	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Helicase;Helitron-2	RC/Helitron-2	TRUE	1.0.0
+DFC:0000021	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase	DNA	TRUE	1.0.0
+DFC:0000022	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Academ		FALSE	1.0.0
+DFC:0000023	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Academ;Academ-1	DNA/Academ-1	TRUE	1.0.0
+DFC:0000024	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Academ;Academ-2	DNA/Academ-2	TRUE	1.0.0
+DFC:0000025	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Academ;Academ-H	DNA/Academ-H	TRUE	1.0.0
+DFC:0000026	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA		FALSE	1.0.0
+DFC:0000027	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA;CMC	DNA/CMC	TRUE	1.0.0
+DFC:0000028	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA;CMC;Chapaev_group		FALSE	1.0.0
+DFC:0000029	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA;CMC;Chapaev_group;Chapaev	DNA/CMC-Chapaev	TRUE	1.0.0
+DFC:0000030	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA;CMC;Chapaev_group;Chapaev-3	DNA/CMC-Chapaev-3	TRUE	1.0.0
+DFC:0000031	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA;CMC;EnSpm	DNA/CMC-EnSpm	TRUE	1.0.0
+DFC:0000032	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA;CMC;Mirage	DNA/CMC-Mirage	TRUE	1.0.0
+DFC:0000033	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;CACTA;Transib	DNA/CMC-Transib	TRUE	1.0.0
+DFC:0000034	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Dada	DNA/Dada	TRUE	1.0.0
+DFC:0000035	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Ginger	DNA/Ginger	TRUE	1.0.0
+DFC:0000036	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Ginger;Ginger-1	DNA/Ginger-1	TRUE	1.0.0
+DFC:0000037	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Ginger;Ginger-2	DNA/Ginger-2	TRUE	1.0.0
+DFC:0000038	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;IS3EU	DNA/IS3EU	TRUE	1.0.0
+DFC:0000039	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Kolobok	DNA/Kolobok	TRUE	1.0.0
+DFC:0000040	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Kolobok;Hydra-specific_Branch	DNA/Kolobok-Hydra	TRUE	1.0.0
+DFC:0000041	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Kolobok;Kolobok-E	DNA/Kolobok-E	TRUE	1.0.0
+DFC:0000042	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Kolobok;Kolobok-H	DNA/Kolobok-H	TRUE	1.0.0
+DFC:0000043	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Kolobok;T2	DNA/Kolobok-T2	TRUE	1.0.0
+DFC:0000044	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Merlin	DNA/Merlin	TRUE	1.0.0
+DFC:0000045	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Mutator-like	DNA/MULE	TRUE	1.0.0
+DFC:0000046	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Mutator-like;F	DNA/MULE-F	TRUE	1.0.0
+DFC:0000047	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Mutator-like;MuDR	DNA/MULE-MuDR	TRUE	1.0.0
+DFC:0000048	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Mutator-like;NOF	DNA/MULE-NOF	TRUE	1.0.0
+DFC:0000049	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Mutator-like;Ricksha	DNA/MULE-Ricksha	TRUE	1.0.0
+DFC:0000050	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Novosib	DNA/Novosib	TRUE	1.0.0
+DFC:0000051	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PIF-Harbinger	DNA/PIF	TRUE	1.0.0
+DFC:0000052	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PIF-Harbinger;HarbS	DNA/PIF-HarbS	TRUE	1.0.0
+DFC:0000053	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PIF-Harbinger;Harbinger	DNA/PIF-Harbinger	TRUE	1.0.0
+DFC:0000054	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PIF-Harbinger;ISL2EU	DNA/PIF-ISL2EU	TRUE	1.0.0
+DFC:0000055	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PIF-Harbinger;Spy	DNA/PIF-Spy	TRUE	1.0.0
+DFC:0000056	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;P_Element	DNA/P	TRUE	1.0.0
+DFC:0000057	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;P_Element;Fungi-specific_Branch	DNA/P-Fungi	TRUE	1.0.0
+DFC:0000058	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PiggyBac_Group		FALSE	1.0.0
+DFC:0000059	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PiggyBac_Group;PiggyBac	DNA/PiggyBac	TRUE	1.0.0
+DFC:0000060	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PiggyBac_Group;PiggyBac-A	DNA/PiggyBac-A	TRUE	1.0.0
+DFC:0000061	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;PiggyBac_Group;PiggyBac-X	DNA/PiggyBac-X	TRUE	1.0.0
+DFC:0000062	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Sola		FALSE	1.0.0
+DFC:0000063	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Sola;Sola-1	DNA/Sola-1	TRUE	1.0.0
+DFC:0000064	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Sola;Sola-2	DNA/Sola-2	TRUE	1.0.0
+DFC:0000065	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Sola;Sola-3	DNA/Sola-3	TRUE	1.0.0
+DFC:0000066	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner	DNA/TcMar	TRUE	1.0.0
+DFC:0000067	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Ant1	DNA/TcMar-Ant1	TRUE	1.0.0
+DFC:0000068	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Cweed	DNA/TcMar-Cweed	TRUE	1.0.0
+DFC:0000069	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Gizmo	DNA/TcMar-Gizmo	TRUE	1.0.0
+DFC:0000070	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;IS885	DNA/TcMar-IS885	TRUE	1.0.0
+DFC:0000071	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;ISRm11	DNA/TcMar-ISRm11	TRUE	1.0.0
+DFC:0000072	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Mariner	DNA/TcMar-Mariner	TRUE	1.0.0
+DFC:0000073	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Mogwai	DNA/TcMar-Mogwai	TRUE	1.0.0
+DFC:0000074	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Sagan	DNA/TcMar-Sagan	TRUE	1.0.0
+DFC:0000075	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Stowaway	DNA/TcMar-Stowaway	TRUE	1.0.0
+DFC:0000076	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Tc1	DNA/TcMar-Tc1	TRUE	1.0.0
+DFC:0000077	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Tc2-group		FALSE	1.0.0
+DFC:0000078	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Tc2-group;Fot1	DNA/TcMar-Fot1	TRUE	1.0.0
+DFC:0000079	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Tc2-group;Pogo	DNA/TcMar-Pogo	TRUE	1.0.0
+DFC:0000080	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Tc2-group;Tc2	DNA/TcMar-Tc2	TRUE	1.0.0
+DFC:0000081	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Tc2-group;Tigger	DNA/TcMar-Tigger	TRUE	1.0.0
+DFC:0000082	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;Tc4	DNA/TcMar-Tc4	TRUE	1.0.0
+DFC:0000083	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Tc1-Mariner;m44	DNA/TcMar-m44	TRUE	1.0.0
+DFC:0000084	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Zator	DNA/Zator	TRUE	1.0.0
+DFC:0000085	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;Zisupton	DNA/Zisupton	TRUE	1.0.0
+DFC:0000086	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT	DNA/hAT	TRUE	1.0.0
+DFC:0000087	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;Activator	DNA/hAT-Ac	TRUE	1.0.0
+DFC:0000088	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;Blackjack	DNA/hAT-Blackjack	TRUE	1.0.0
+DFC:0000089	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;Charlie	DNA/hAT-Charlie	TRUE	1.0.0
+DFC:0000090	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;Pegasus	DNA/hAT-Pegasus	TRUE	1.0.0
+DFC:0000091	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;Restless	DNA/hAT-Restless	TRUE	1.0.0
+DFC:0000092	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;Tag1	DNA/hAT-Tag1	TRUE	1.0.0
+DFC:0000093	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;Tip100	DNA/hAT-Tip100	TRUE	1.0.0
+DFC:0000094	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hAT1	DNA/hAT-hAT1	TRUE	1.0.0
+DFC:0000095	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hAT19	DNA/hAT-hAT19	TRUE	1.0.0
+DFC:0000096	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hAT5	DNA/hAT-hAT5	TRUE	1.0.0
+DFC:0000097	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hAT6	DNA/hAT-hAT6	TRUE	1.0.0
+DFC:0000098	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hATm	DNA/hAT-hATm	TRUE	1.0.0
+DFC:0000099	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hATw	DNA/hAT-hATw	TRUE	1.0.0
+DFC:0000100	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hATx	DNA/hAT-hATx	TRUE	1.0.0
+DFC:0000101	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Transposase;hAT;hobo	DNA/hAT-hobo	TRUE	1.0.0
+DFC:0000102	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase		FALSE	1.0.0
+DFC:0000103	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton	DNA/Crypton	TRUE	1.0.0
+DFC:0000104	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-A	DNA/Crypton-A	TRUE	1.0.0
+DFC:0000105	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-C	DNA/Crypton-C	TRUE	1.0.0
+DFC:0000106	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-F	DNA/Crypton-F	TRUE	1.0.0
+DFC:0000107	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-H	DNA/Crypton-H	TRUE	1.0.0
+DFC:0000108	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-I	DNA/Crypton-I	TRUE	1.0.0
+DFC:0000109	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-R	DNA/Crypton-R	TRUE	1.0.0
+DFC:0000110	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-S	DNA/Crypton-S	TRUE	1.0.0
+DFC:0000111	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-V	DNA/Crypton-V	TRUE	1.0.0
+DFC:0000112	Interspersed_Repeat;Transposable_Element;Class_II_DNA_Transposition;Tyrosine_Recombinase;Crypton;Crypton-X	DNA/Crypton-X	TRUE	1.0.0
+DFC:0000113	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition		FALSE	1.0.0
+DFC:0000114	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE	LINE	TRUE	1.0.0
+DFC:0000115	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-I		FALSE	1.0.0
+DFC:0000116	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-I;Ambal	LINE/CRE-Ambal	TRUE	1.0.0
+DFC:0000117	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-I;CRE	LINE/CRE	TRUE	1.0.0
+DFC:0000118	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-I;CRE;CRE-1	LINE/CRE-1	TRUE	1.0.0
+DFC:0000119	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-I;CRE;CRE-2	LINE/CRE-2	TRUE	1.0.0
+DFC:0000120	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-I;Odin	LINE/CRE-Odin	TRUE	1.0.0
+DFC:0000121	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II		FALSE	1.0.0
+DFC:0000122	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Genie	LINE/Genie	TRUE	1.0.0
+DFC:0000123	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1		FALSE	1.0.0
+DFC:0000124	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;L1-like		FALSE	1.0.0
+DFC:0000125	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;L1-like;DRE	LINE/L1-DRE	TRUE	1.0.0
+DFC:0000126	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;L1-like;L1-group		FALSE	1.0.0
+DFC:0000127	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;L1-like;L1-group;L1	LINE/L1	TRUE	1.0.0
+DFC:0000128	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;L1-like;L1-group;Tx1	LINE/L1-Tx1	TRUE	1.0.0
+DFC:0000129	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;L1-like;Zorro	LINE/L1-Zorro	TRUE	1.0.0
+DFC:0000130	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;Proto-1	LINE/Proto1	TRUE	1.0.0
+DFC:0000131	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R2-like		FALSE	1.0.0
+DFC:0000132	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R2-like;Hero	LINE/R2-Hero	TRUE	1.0.0
+DFC:0000133	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R2-like;NeSL	LINE/R2-NeSL	TRUE	1.0.0
+DFC:0000134	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R2-like;R2	LINE/R2	TRUE	1.0.0
+DFC:0000135	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R4-like		FALSE	1.0.0
+DFC:0000136	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R4-like;Deceiver	LINE/Deceiver	TRUE	1.0.0
+DFC:0000137	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R4-like;Dong-R4	LINE/Dong-R4	TRUE	1.0.0
+DFC:0000138	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-1;R4-like;Dualen	LINE/Dualen	TRUE	1.0.0
+DFC:0000139	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2		FALSE	1.0.0
+DFC:0000140	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;Proto-2	LINE/Proto2	TRUE	1.0.0
+DFC:0000141	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like		FALSE	1.0.0
+DFC:0000142	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;CR1-group		FALSE	1.0.0
+DFC:0000143	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;CR1-group;CR1	LINE/CR1	TRUE	1.0.0
+DFC:0000144	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;CR1-group;CR1;Zenon	LINE/CR1-Zenon	TRUE	1.0.0
+DFC:0000145	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;CR1-group;L2-group		FALSE	1.0.0
+DFC:0000146	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;CR1-group;L2-group;L2	LINE/L2	TRUE	1.0.0
+DFC:0000147	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;CR1-group;Rex-Babar	LINE/Rex-Babar	TRUE	1.0.0
+DFC:0000148	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;R1-group		FALSE	1.0.0
+DFC:0000149	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;R1-group;I-group		FALSE	1.0.0
+DFC:0000150	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;R1-group;I-group;I	LINE/I	TRUE	1.0.0
+DFC:0000151	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;R1-group;I-group;Jockey	LINE/I-Jockey	TRUE	1.0.0
+DFC:0000152	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;R1-group;R1-subgroup		FALSE	1.0.0
+DFC:0000153	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;R1-group;R1-subgroup;LOA	LINE/R1-LOA	TRUE	1.0.0
+DFC:0000154	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;R1-group;R1-subgroup;R1	LINE/R1	TRUE	1.0.0
+DFC:0000155	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;R1-like;Tad1	LINE/Tad1	TRUE	1.0.0
+DFC:0000156	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;RTE-like	LINE/RTE	TRUE	1.0.0
+DFC:0000157	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;RTE-like;ORTE	LINE/RTE-ORTE	TRUE	1.0.0
+DFC:0000158	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;RTE-like;RTE-group		FALSE	1.0.0
+DFC:0000159	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;RTE-like;RTE-group;BovB	LINE/RTE-BovB	TRUE	1.0.0
+DFC:0000160	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;RTE-like;RTE-group;RTE	LINE/RTE-RTE	TRUE	1.0.0
+DFC:0000161	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE;Group-II;Group-2;RTE-like;RTE-group;RTE-X	LINE/RTE-X	TRUE	1.0.0
+DFC:0000162	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon		FALSE	1.0.0
+DFC:0000163	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter	Retroposon	TRUE	1.0.0
+DFC:0000164	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter;I-derived	Retroposon/I-derived	TRUE	1.0.0
+DFC:0000165	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter;L1-dependent	Retroposon/L1-dep	TRUE	1.0.0
+DFC:0000166	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter;L1-dependent;SVA	Retroposon/SVA	TRUE	1.0.0
+DFC:0000167	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter;L1-derived	Retroposon/L1-derived	TRUE	1.0.0
+DFC:0000168	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter;L2-derived	Retroposon/L2-derived	TRUE	1.0.0
+DFC:0000169	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter;R4-derived	Retroposon/R4-derived	TRUE	1.0.0
+DFC:0000170	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;Lacking_Small_RNA_pol_III_Promoter;RTE-derived	Retroposon/RTE-derived	TRUE	1.0.0
+DFC:0000171	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE	SINE	TRUE	1.0.0
+DFC:0000172	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter	SINE/5S	TRUE	1.0.0
+DFC:0000173	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;Deu-core		FALSE	1.0.0
+DFC:0000174	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;Deu-core;L2-end	SINE/5S-Deu-L2	TRUE	1.0.0
+DFC:0000175	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;Deu-core;Unknown_LINE-dependent	SINE/5S-Deu	TRUE	1.0.0
+DFC:0000176	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;MIR-core		FALSE	1.0.0
+DFC:0000177	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;MIR-core;RTE-end	SINE/5S-Core-RTE	TRUE	1.0.0
+DFC:0000178	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;No_or_Unknown_Core		FALSE	1.0.0
+DFC:0000179	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;No_or_Unknown_Core;RTE-end	SINE/5S-RTE	TRUE	1.0.0
+DFC:0000180	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;Sauria-core		FALSE	1.0.0
+DFC:0000181	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;5S-RNA_Promoter;Sauria-core;RTE-end	SINE/5S-Sauria-RTE	TRUE	1.0.0
+DFC:0000182	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;7SL-RNA_Promoter	SINE/7SL	TRUE	1.0.0
+DFC:0000183	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;7SL-RNA_Promoter;No-core		FALSE	1.0.0
+DFC:0000184	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;7SL-RNA_Promoter;No-core;L1-dependent		FALSE	1.0.0
+DFC:0000185	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;7SL-RNA_Promoter;No-core;L1-dependent;Alu	SINE/Alu	TRUE	1.0.0
+DFC:0000186	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;U-RNA_Promoter		FALSE	1.0.0
+DFC:0000187	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;U-RNA_Promoter;No_or_Unknown_Core		FALSE	1.0.0
+DFC:0000188	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;U-RNA_Promoter;No_or_Unknown_Core;L1-dependent	SINE/U-L1	TRUE	1.0.0
+DFC:0000189	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;U-RNA_Promoter;No_or_Unknown_Core;Unknown_LINE-dependent	SINE/U	TRUE	1.0.0
+DFC:0000190	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;Unknown_Promoter		FALSE	1.0.0
+DFC:0000191	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;Unknown_Promoter;Ceph-core		FALSE	1.0.0
+DFC:0000192	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;Unknown_Promoter;Ceph-core;RTE-end	SINE/Ceph	TRUE	1.0.0
+DFC:0000193	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;Unknown_Promoter;MIR-core		FALSE	1.0.0
+DFC:0000194	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;Unknown_Promoter;MIR-core;RTE-end	SINE/Core-RTE	TRUE	1.0.0
+DFC:0000195	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;Unknown_Promoter;MIR-core;Unknown_LINE-dependent	SINE/Core	TRUE	1.0.0
+DFC:0000196	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter		FALSE	1.0.0
+DFC:0000197	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Ceph-core		FALSE	1.0.0
+DFC:0000198	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Ceph-core;RTE-end	SINE/tRNA-Ceph-RTE	TRUE	1.0.0
+DFC:0000199	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Ceph-core;Unknown_LINE-dependent	SINE/tRNA-Ceph	TRUE	1.0.0
+DFC:0000200	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Deu-core		FALSE	1.0.0
+DFC:0000201	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Deu-core;CR1-end	SINE/tRNA-Deu-CR1	TRUE	1.0.0
+DFC:0000202	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Deu-core;I-end	SINE/tRNA-Deu-I	TRUE	1.0.0
+DFC:0000203	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Deu-core;L2-end	SINE/tRNA-Deu-L2	TRUE	1.0.0
+DFC:0000204	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Deu-core;RTE-end	SINE/tRNA-Deu-RTE	TRUE	1.0.0
+DFC:0000205	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Deu-core;Unknown_LINE-dependent	SINE/tRNA-Deu	TRUE	1.0.0
+DFC:0000206	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;MIR-core		FALSE	1.0.0
+DFC:0000207	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;MIR-core;L2-end	SINE/MIR	TRUE	1.0.0
+DFC:0000208	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;MIR-core;Mermaid	SINE/tRNA-Mermaid	TRUE	1.0.0
+DFC:0000209	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;MIR-core;RTE-end	SINE/tRNA-Core-RTE	TRUE	1.0.0
+DFC:0000210	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;MIR-core;Unknown_LINE-dependent	SINE/tRNA-Core	TRUE	1.0.0
+DFC:0000211	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Meta-core		FALSE	1.0.0
+DFC:0000212	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Meta-core;Unknown_LINE-dependent	SINE/tRNA-Meta	TRUE	1.0.0
+DFC:0000213	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No-core		FALSE	1.0.0
+DFC:0000214	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No-core;L1-dependent	SINE/ID	TRUE	1.0.0
+DFC:0000215	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No-core;L1-dependent;B2	SINE/B2	TRUE	1.0.0
+DFC:0000216	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core		FALSE	1.0.0
+DFC:0000217	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;BovB-end	SINE/RTE-BovB	TRUE	1.0.0
+DFC:0000218	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;CR1-end	SINE/tRNA-CR1	TRUE	1.0.0
+DFC:0000219	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;I-end	SINE/tRNA-I	TRUE	1.0.0
+DFC:0000220	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;Jockey-end	SINE/tRNA-Jockey	TRUE	1.0.0
+DFC:0000221	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;L1-dependent	SINE/tRNA-L1	TRUE	1.0.0
+DFC:0000222	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;L2-end	SINE/tRNA-L2	TRUE	1.0.0
+DFC:0000223	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;R1-end	SINE/R1	TRUE	1.0.0
+DFC:0000224	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;R2-end	SINE/tRNA-R2	TRUE	1.0.0
+DFC:0000225	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;RTE-end	SINE/tRNA-RTE	TRUE	1.0.0
+DFC:0000226	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;Rex-end	SINE/tRNA-Rex	TRUE	1.0.0
+DFC:0000227	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;Tad1_End	SINE/tRNA-Tad1	TRUE	1.0.0
+DFC:0000228	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;No_or_Unknown_Core;Unknown_LINE-dependent	SINE/tRNA	TRUE	1.0.0
+DFC:0000229	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Sauria-core		FALSE	1.0.0
+DFC:0000230	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Sauria-core;L2-end	SINE/tRNA-Sauria-L2	TRUE	1.0.0
+DFC:0000231	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Sauria-core;RTE-end	SINE/tRNA-Sauria-RTE	TRUE	1.0.0
+DFC:0000232	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;Sauria-core;Unknown_LINE-dependent	SINE/tRNA-Sauria	TRUE	1.0.0
+DFC:0000233	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;V-core		FALSE	1.0.0
+DFC:0000234	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;V-core;CR1-end	SINE/tRNA-V-CR1	TRUE	1.0.0
+DFC:0000235	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;V-core;L2-end	SINE/tRNA-V-L2	TRUE	1.0.0
+DFC:0000236	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;V-core;RTE-end	SINE/tRNA-V-RTE	TRUE	1.0.0
+DFC:0000237	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;V-core;Unknown_LINE-dependent	SINE/tRNA-V	TRUE	1.0.0
+DFC:0000238	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;V_and_MIR-core		FALSE	1.0.0
+DFC:0000239	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_Promoter;V_and_MIR-core;L2-end	SINE/tRNA-V-Core-L2	TRUE	1.0.0
+DFC:0000240	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_5S_RNA		FALSE	1.0.0
+DFC:0000241	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_5S_RNA;No_or_Unknown_Core		FALSE	1.0.0
+DFC:0000242	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_5S_RNA;No_or_Unknown_Core;Unknown_LINE-dependent	SINE/tRNA-5S	TRUE	1.0.0
+DFC:0000243	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_7SL_RNA		FALSE	1.0.0
+DFC:0000244	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_7SL_RNA;No-core		FALSE	1.0.0
+DFC:0000245	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_7SL_RNA;No-core;L1-dependent	SINE/B4	TRUE	1.0.0
+DFC:0000246	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_7SL_RNA;No_or_Unknown_Core		FALSE	1.0.0
+DFC:0000247	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;SINE;tRNA_and_7SL_RNA;No_or_Unknown_Core;Unknown_LINE-dependent	SINE/tRNA-7SL	TRUE	1.0.0
+DFC:0000248	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;snoRNA	Retroposon/sno	TRUE	1.0.0
+DFC:0000249	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;LINE-dependent_Retroposon;snoRNA;L1-derived	Retroposon/sno-L1	TRUE	1.0.0
+DFC:0000250	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon		FALSE	1.0.0
+DFC:0000251	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element	LTR	TRUE	1.0.0
+DFC:0000252	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Bel-Pao	LTR/Pao	TRUE	1.0.0
+DFC:0000253	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV		FALSE	1.0.0
+DFC:0000254	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Gypsy	LTR/Gypsy	TRUE	1.0.0
+DFC:0000255	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Pararetroviridae		FALSE	1.0.0
+DFC:0000256	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Pararetroviridae;Caulimoviridae	LTR/Caulimovirus	TRUE	1.0.0
+DFC:0000257	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae	LTR/Cassandra	TRUE	1.0.0
+DFC:0000258	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae	LTR/ERV	TRUE	1.0.0
+DFC:0000259	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV1	LTR/ERV1	TRUE	1.0.0
+DFC:0000260	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV1;SINE-like	SINE/ERV1	TRUE	1.0.0
+DFC:0000261	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV2-group		FALSE	1.0.0
+DFC:0000262	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV2-group;ERV2	LTR/ERVK	TRUE	1.0.0
+DFC:0000263	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV2-group;ERV3	LTR/ERVL	TRUE	1.0.0
+DFC:0000264	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV2-group;ERV3;MaLR	LTR/ERVL-MaLR	TRUE	1.0.0
+DFC:0000265	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV2-group;ERV4	LTR/ERV4	TRUE	1.0.0
+DFC:0000266	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Orthoretrovirinae;ERV2-group;Lenti	LTR/ERV-Lenti	TRUE	1.0.0
+DFC:0000267	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Gypsy-ERV;Retroviridae;Spumaretrovirinae	LTR/ERV-Foamy	TRUE	1.0.0
+DFC:0000268	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;TRIM	LTR/TRIM	TRUE	1.0.0
+DFC:0000269	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Long_Terminal_Repeat_Element;Ty1-Copia	LTR/Copia	TRUE	1.0.0
+DFC:0000270	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements	PLE	TRUE	1.0.0
+DFC:0000271	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Athena	PLE/Athena	TRUE	1.0.0
+DFC:0000272	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Chlamys	PLE/Chlamys	TRUE	1.0.0
+DFC:0000273	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Coprina	PLE/Coprina	TRUE	1.0.0
+DFC:0000274	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Hydra	PLE/Hydra	TRUE	1.0.0
+DFC:0000275	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Naiad	PLE/Naiad	TRUE	1.0.0
+DFC:0000276	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Nematis	PLE/Nematis	TRUE	1.0.0
+DFC:0000277	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Neptune	PLE/Neptune	TRUE	1.0.0
+DFC:0000278	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Penelope-like_Elements;Poseidon	PLE/Poseidon	TRUE	1.0.0
+DFC:0000279	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Tyrosine_Recombinase_Elements		FALSE	1.0.0
+DFC:0000280	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Tyrosine_Recombinase_Elements;DIRS	LTR/DIRS	TRUE	1.0.0
+DFC:0000281	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Tyrosine_Recombinase_Elements;DIRS;Q	LTR/DIRS-Q	TRUE	1.0.0
+DFC:0000282	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Tyrosine_Recombinase_Elements;Ngaro	LTR/Ngaro	TRUE	1.0.0
+DFC:0000283	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Tyrosine_Recombinase_Elements;Viper-group		FALSE	1.0.0
+DFC:0000284	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Tyrosine_Recombinase_Elements;Viper-group;TATE	Unknown/TATE	TRUE	1.0.0
+DFC:0000285	Interspersed_Repeat;Transposable_Element;Class_I_Retrotransposition;Retrotransposon;Tyrosine_Recombinase_Elements;Viper-group;Viper	LTR/Viper	TRUE	1.0.0
+DFC:0000286	Interspersed_Repeat;Unknown	Unknown	TRUE	1.0.0
+DFC:0000287	Interspersed_Repeat;Unknown;Centromeric	Unknown/centromeric	TRUE	1.0.0
+DFC:0000288	Low_Complexity	Low_complexity	TRUE	1.0.0
+DFC:0000289	Other	Other	TRUE	1.0.0
+DFC:0000290	Segmental_Duplication	Segmental	TRUE	1.0.0
+DFC:0000291	Tandem_Repeat		FALSE	1.0.0
+DFC:0000292	Tandem_Repeat;Satellite	Satellite	TRUE	1.0.0
+DFC:0000293	Tandem_Repeat;Satellite;Acromeric	Satellite/acromeric	TRUE	1.0.0
+DFC:0000294	Tandem_Repeat;Satellite;Centromeric	Satellite/centromeric	TRUE	1.0.0
+DFC:0000295	Tandem_Repeat;Satellite;Macro	Satellite/macro	TRUE	1.0.0
+DFC:0000296	Tandem_Repeat;Satellite;Subtelomeric	Satellite/subtelomeric	TRUE	1.0.0
+DFC:0000297	Tandem_Repeat;Satellite;W-chromosomal	Satellite/W-chromosome	TRUE	1.0.0
+DFC:0000298	Tandem_Repeat;Satellite;Y-chromosomal	Satellite/Y-chromosome	TRUE	1.0.0
+DFC:0000299	Tandem_Repeat;Simple	Simple_repeat	TRUE	1.0.0

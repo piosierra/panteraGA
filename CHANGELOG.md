@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Dfam classification
+- The classes are checked against the Dfam classification (https://github.com/Dfam-consortium/dfam-classification), now a versioned ontology with a permanent identifier per class (`DFC:0000254` is `LTR/Gypsy`). Version 1.0.0 is the Dfam 4.0 classification with no class added, removed, renamed or moved, and all 109 classes of `model/label_map.tsv` are classes of it that families can be assigned to, so no class name changes. `model/dfam_classes.tsv` is a copy of that version (identifier, full path, RepeatMasker name), for the Dfam export. `scripts/check_dfam_classes.R` repeats the check, against the copy or against a newer release, and lists what a newer release changes.
+
 ### Clean-up for 2.2
 - The `loop_1/` and `loop_2/` folders are gone: they only held MMseqs2 temporary files (now in a temporary folder removed after each clustering) and, for a moment, the loop 2 consensi, which are written straight to `all_consensi.fa` (kept with `-d`). No change in results.
 - Unused fields of the loop 2 jobs and an unused argument removed; `cleanup()` simplified (the same files are kept and deleted as before, with and without `-d` and `-k`).

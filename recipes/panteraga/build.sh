@@ -8,6 +8,7 @@ mkdir -p "${SHARE}/model" "${SHARE}/scripts" "${PREFIX}/bin"
 install -m 755 panteraGA "${SHARE}/panteraGA"
 install -m 644 scripts/pantera_classify.R "${SHARE}/scripts/pantera_classify.R"
 install -m 644 model/label_map.tsv "${SHARE}/model/label_map.tsv"
+install -m 644 model/dfam_classes.tsv "${SHARE}/model/dfam_classes.tsv"
 
 # HMM libraries from Zenodo -> model/hmm. conda-build may or may not strip the archive's top folder
 # (pantera_hmm_v2/), so the library folder is located by its protein file.

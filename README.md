@@ -132,7 +132,7 @@ Each consensus is classified by homology with the HMM classifier (`scripts/pante
 3. Helitron end models;
 4. SINE head and body models.
 
-The classifier's label (pantera classification) becomes the class written in the library through `model/label_map.tsv`, which gives RepeatMasker names (e.g. `LINE/Jockey` -> `LINE/I-Jockey`, `DIRS/DIRS` -> `LTR/DIRS`). When a sub label is reported and RepeatMasker has a name for it, the name is refined (e.g. `DNA/Tc1-Mariner` with sub label Pogo -> `DNA/TcMar-Pogo`). Without a call the class is `Unknown`. The classifier can also run alone on any library: `Rscript scripts/pantera_classify.R -i library.fa -o out -L model/hmm -T 8` (output `out/classification.tsv`).
+The classifier's label (pantera classification) becomes the class written in the library through `model/label_map.tsv`, which gives RepeatMasker names (e.g. `LINE/Jockey` -> `LINE/I-Jockey`, `DIRS/DIRS` -> `LTR/DIRS`). When a sub label is reported and RepeatMasker has a name for it, the name is refined (e.g. `DNA/Tc1-Mariner` with sub label Pogo -> `DNA/TcMar-Pogo`). Without a call the class is `Unknown`. The classifier can also run alone on any library: `Rscript scripts/pantera_classify.R -i library.fa -o out -L model/hmm -T 8` (output `out/classification.tsv`). Every class in that file is a class of the [Dfam classification](https://dfam-consortium.github.io/dfam-classification/) (version 1.0.0, copied in `model/dfam_classes.tsv` with the Dfam identifier and full path of each class); `Rscript scripts/check_dfam_classes.R` checks it, also against a newer Dfam release.
 
 Homology columns of the stats file:
 
