@@ -217,6 +217,7 @@ rules_cfg <- list(
   nested_max_frac = 0.8,  #   and at most this fraction of its length) is an insertion into it
   low_call_classes = c("LINE", "LTR", "PLE"), # low calls of these classes (DIRS is LTR) are not enough on their
   low_call_min_len = 1000,  #   own below this length: short fragments with one low domain
+  call_tsd_conf = 0.5,    # accepted on the call alone: min TSD confidence (or a 3' tail or 3' relatives for LINE, PLE, SINE)
   sine_max_tail = 0.5,    # SINE: rejected when its tails make up more than this fraction of it
   ns_call_factor = 3      # elements with a high or low call may have this times -c Ns
 )
@@ -3224,6 +3225,19 @@ stats_tes <- function(final, genomes, loop2) {
                        lente < rules_cfg$low_call_min_len]
     by_call <- tes[, !pass & !startsWith(te_class(name), "Unknown") & hom_confidence %in% c("high", "low")] &
       !short_low
+    # ... and only with evidence that the consensus ends where the element does: a usable TSD in at least
+    # call_tsd_conf of the copies, or, for retrotransposons that end in a tail (LINE, PLE, SINE), a 3' tail or
+    # 3'-truncated relatives. A protein inside says what the sequence is, not that it is one whole element. In 89
+    # D. melanogaster genomes, 236 elements were accepted on the call alone: 7 were full-length families of the
+    # curated set (4 of them with this evidence) and 140 were mosaics or pieces with other sequence (41 of the 45
+    # accepted elements over 12 kb); none of the 146 LTR elements was a full-length family.
+    ends_ev <- tes[, (tsd_ok & tsd_l > 0 & tsd_c >= rules_cfg$call_tsd_conf) %in% TRUE |
+                     (sub("/.*", "", te_class(name)) %in% c("LINE", "PLE", "SINE") & (tail3_len > 0 | tr3_relatives > 0))]
+    no_ends <- by_call & !ends_ev
+    tes[no_ends, reason := paste0("no rule accepts it; ", hom_evidence, " call without evidence of the element's ends (TSD, tail)")]
+    lx(paste("Elements with a high or low call and no structure, not accepted for lack of evidence of their ends:",
+             sum(no_ends)))
+    by_call <- by_call & ends_ev
     lx(paste("Short elements with a low retrotransposon call, not accepted on the call:", sum(short_low)))
     tes[by_call, `:=`(pass = T, reason = paste0(sub("/.*", "", te_class(name)), ": ", hom_evidence, " call"))]
     tes[, by_call := by_call]   # for the log at the end (later rules can still reject them)

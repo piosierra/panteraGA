@@ -75,11 +75,18 @@ weak call is enough for them.
 
 | Reason | Applies to | Condition | Thresholds |
 |---|---|---|---|
-| `<class>: <evidence> call` | Any class but Unknown, not accepted above | A high or low call. Not a low call of a LINE, LTR or PLE class on an element shorter than `low_call_min_len` | `low_call_classes`, `low_call_min_len` |
+| `<class>: <evidence> call` | Any class but Unknown, not accepted above | A high or low call, with evidence that the consensus ends where the element does: a usable TSD in at least `call_tsd_conf` of the copies, or for LINE, PLE and SINE a 3' tail or 3'-anchored relatives. Not a low call of a LINE, LTR or PLE class on an element shorter than `low_call_min_len` | `call_tsd_conf`, `low_call_classes`, `low_call_min_len` |
+| `no rule accepts it; <evidence> call without evidence of the element's ends (TSD, tail)` (rejects) | The same, without that evidence | | |
 
 Why: structure rules alone rejected classified elements that fail a length or position test (in 14 genome sets, 32
 of them: 18 LINEs with ORFs of 381-1473 nt, 7 Ngaro, 2 Gypsy with 84-90 bp LTRs...). A short fragment with one low
 domain is not enough (a 267 bp "DIRS" with a 45 nt ORF).
+
+Evidence of the ends: a protein inside says what the sequence is, not that it is one whole element. In 89
+*D. melanogaster* genomes, 236 elements were accepted on the call alone. Against the 127 curated families, 7 were
+full-length (4 of them with a TSD, a tail or 3' relatives) and 140 were mosaics of several elements or pieces with
+other sequence, among them 41 of the 45 accepted elements over 12 kb. None of the 146 LTR elements was a
+full-length family. In four runs of two genomes the same condition rejects 1 to 10 elements each.
 
 ## 4. Unknown elements
 
