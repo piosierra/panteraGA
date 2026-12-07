@@ -170,6 +170,10 @@ Also here, without changing acceptance:
   `sim_cover_sine` by an accepted TIR element takes that class.
 - **Nested insertions**: an element with evidence of a class of its own, inside a longer element of another class,
   is not contained; the longer one lists it (`nested`).
+- **Whole elements are not contained**: an element with terminal repeats of its own at both ends (LTRs or TIRs)
+  is a whole insertion. A longer element that holds it in one piece holds an insertion of it or is a mosaic; the
+  longer one lists it (`nested`). In 89 *D. melanogaster* genomes, 14 such elements had been rejected as
+  contained, 10 of them full-length curated families (roo at 461 loci, Transpac at 365), inside mosaics of 2-3 loci.
 
 Why:
 

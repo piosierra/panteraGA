@@ -4,6 +4,7 @@
 
 ### Changed
 - An element is accepted on its homology call alone only with evidence of its ends: a TSD in at least half of the copies, or a 3' tail or 3'-truncated relatives for LINE, PLE and SINE. Without it the reason is `no rule accepts it; <evidence> call without evidence of the element's ends (TSD, tail)`. With many genomes, most such elements were mosaics and pieces (see `docs/rules.md`).
+- An element with terminal repeats of its own at both ends is no longer rejected as contained in a longer element: the longer one lists it as nested. With many genomes, mosaics of a few loci were absorbing whole families.
 
 ### Added
 - `-S <folder>` runs the structure rules only, on the classified consensi of an earlier run made with `-d`, which now keeps what the rules need in `rules_replay/` (a few hundred kB to a few MB). No genomes are needed and it takes seconds to minutes; with the same code and options the library, stats, copies and domains files are identical to those of the run.

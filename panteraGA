@@ -3553,6 +3553,13 @@ stats_tes <- function(final, genomes, loop2) {
     (own_ev[i] & differ) |
       (tes$ends_tsd[i] %in% TRUE & top_cls[i] == "DNA" & (top_cls[bi] != "DNA" | (sf & differ)))
   }
+  ## An element with terminal repeats of its own at both ends (LTRs or TIRs, as the structure rules ask) is a whole
+  ## insertion, whatever its class: a longer element that holds it in one piece holds an insertion of it, or is a
+  ## mosaic. It is not contained either. In 89 D. melanogaster genomes, 14 such elements were rejected as contained,
+  ## 10 of them full-length curated families (roo at 461 loci, Transpac at 365, springer at 131), inside mosaics of
+  ## 2-3 loci.
+  whole <- tes[, type %in% c("LTR", "TIR") & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap &
+                 (type == "TIR" | length > rules_cfg$ltr_min_len)] %in% TRUE
   tes[, nested := NA_character_]
   if (nrow(nested_pairs) > 0) {
     np <- nested_pairs[small %in% tes$work_id & big %in% tes$work_id]
@@ -3572,7 +3579,7 @@ stats_tes <- function(final, genomes, loop2) {
       inside <- which(tes$work_id %in% contain_pairs[big == b]$small & is.na(tes$container) &
                         (tes$pass | startsWith(tes$reason, "no rule accepts it")))
       inside <- setdiff(inside, bi)
-      own <- inside[own_class(inside, bi)]
+      own <- inside[own_class(inside, bi) | whole[inside]]
       if (length(own) > 0) {
         prev <- if (is.na(tes$nested[bi])) character() else strsplit(tes$nested[bi], ",", fixed = TRUE)[[1]]
         set(tes, bi, "nested", paste(unique(c(prev, tes$work_id[own])), collapse = ","))
@@ -3586,7 +3593,7 @@ stats_tes <- function(final, genomes, loop2) {
       }
       # rejected for another reason: the container's class, the reason kept
       other <- which(tes$work_id %in% contain_pairs[big == b]$small & is.na(tes$container) & !tes$pass)
-      other <- setdiff(other, other[own_class(other, bi)])
+      other <- setdiff(other, other[own_class(other, bi) | whole[other]])
       if (length(other) > 0) tes[other, `:=`(container = b, name = paste0(work_id, "#", te_class(tes$name[bi])))]
     }
     lx(paste("Elements rejected as contained in a longer accepted LINE, LTR, PLE or RC element:", n_contained,
