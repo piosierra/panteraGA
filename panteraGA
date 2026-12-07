@@ -146,6 +146,7 @@ hom_stats <- c(hom_label = "homology_label", hom_confidence = "homology_confiden
                hom_notes = "homology_notes", hom_ends = "homology_ends")
 
 # Structure rules (stats_tes): which elements pass, and reclassification.
+# docs/rules.md lists the rules in the order they run, with their reasons, thresholds and the observations behind them.
 # "gap" is the distance in bp from a terminal repeat (LTR or TIR) to the element end.
 rules_cfg <- list(
   end_gap = 8,            # max gap for a terminal repeat to count as being at the ends

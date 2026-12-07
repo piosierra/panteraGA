@@ -200,7 +200,7 @@ Rows are the copies of the element's own alignment, named `accession:sequence:st
 
 ## Classification
 
-Each consensus is classified by homology with the HMM classifier (`scripts/pantera_classify.R`, libraries `pantera_hmm_v2`), then checked and, for some classes, reclassified by its structure (terminal repeats, TSDs, tails, ORFs; the `reason` column of the stats says which rule decided). The classifier combines, in this order of precedence:
+Each consensus is classified by homology with the HMM classifier (`scripts/pantera_classify.R`, libraries `pantera_hmm_v2`), then checked and, for some classes, reclassified by its structure (terminal repeats, TSDs, tails, ORFs; the `reason` column of the stats says which rule decided, and [`docs/rules.md`](docs/rules.md) lists the rules in the order they run, with their thresholds and the observations behind them). The classifier combines, in this order of precedence:
 
 1. protein domains: HMMs of TE protein domains (`hmmsearch --cut_ga`) on miniprot translations of curated TE proteins and on six-frame ORFs;
 2. TIR end models (DNA transposons) and end partners (ends shared with an autonomous DNA transposon of the same library or of a curated set);
