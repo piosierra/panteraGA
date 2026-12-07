@@ -1,0 +1,24 @@
+#!/bin/bash
+# Runs panteraGA on the two test genomes (about 3 minutes with 2 threads), exports the library for Dfam and checks
+# every output against the genomes with test/check_run.R.
+#
+#   test/run_tests.sh [output folder] [threads]
+#
+# Uses the panteraGA of this clone with the tools of an installed environment (see scripts/run_dev.sh; PANTERA_ENV
+# selects the environment). The output folder (default: a new temporary one) must not exist.
+set -euo pipefail
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_PREFIX="${PANTERA_ENV:-$HOME/miniconda/envs/pantera}"
+OUT="${1:-$(mktemp -d)/run}"
+THREADS="${2:-2}"
+if [ -e "$OUT" ]; then echo "$OUT exists: give a new folder" >&2; exit 1; fi
+
+cd "$REPO"
+scripts/run_dev.sh -g test/glist -b test -o "$OUT" -T "$THREADS" -A -P
+printf 'Amel.fa.gz\tGCA_003254395.2\nAmau.fa.gz\tGCA_000000000.1\n' > "$OUT/accessions.tsv"   # the second is a placeholder
+"$ENV_PREFIX/bin/Rscript" scripts/pantera_dfam_export.R -i "$OUT" -u "Test Author" -t "Apis mellifera" -a "$OUT/accessions.tsv" -n
+"$ENV_PREFIX/bin/Rscript" test/check_run.R -i "$OUT" -g test/glist -s "$OUT/test-dfam.stk" -a "$OUT/accessions.tsv"
+n=$(find "$OUT/plots" -type f 2>/dev/null | wc -l)
+if [ "$n" -eq 0 ]; then echo "FAIL no plots in $OUT/plots" >&2; exit 1; fi
+echo "ok   plots        $n files"
+echo "Output kept in $OUT"

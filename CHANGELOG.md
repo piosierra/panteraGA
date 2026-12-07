@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `test/check_run.R` checks the outputs of a run against its genomes (copies, annotations, alignments, domains and the Dfam export), and `test/run_tests.sh` runs it on the two test genomes.
+
 ## [2.2.0]
 
 ### Summary
