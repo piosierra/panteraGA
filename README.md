@@ -162,7 +162,7 @@ pantera_dfam_export.R -i mylib_out -u "First Last; ORCID:0000-0000-0000-0000 Fir
 | `-o, --output` | `<input>/<lib>-dfam.stk` | Output file, or an existing folder to write `<lib>-dfam.stk` in |
 | `-e, -d, -c, -n` | | `DE` template, DOI, min TSD confidence to write `TD` [0.67], do not run `stk lint` |
 
-Rows are the copies of the element's own alignment, named `accession:sequence:start-end_strand` with the coordinates of the copies file. `TP` is the full path of the class in the Dfam classification. With `stk` in the PATH the file is checked with `stk lint`; run `stk lint --genome <assembly>` before submitting. The run must be from panteraGA 2.2 or later; for an earlier run the export says what is missing. Run panteraGA again: into the same folder, FastGA alignments kept with `-k` are used again (move `alignments/` away first).
+Rows are the copies of the element's own alignment, named `accession:sequence:start-end_strand` with the coordinates of the copies file. `TP` is the full path of the class in the Dfam classification. `TD` is the TSD motif (or its length as Ns when there is no motif) when the TSD is in at least `-c` of the copies; a `CC` line gives the length, motif, confidence, p-value and source of every TSD found. With `stk` in the PATH the file is checked with `stk lint`; run `stk lint --genome <assembly>` before submitting. The run must be from panteraGA 2.2 or later; for an earlier run the export says what is missing. Run panteraGA again: into the same folder, FastGA alignments kept with `-k` are used again (move `alignments/` away first).
 
 ## Classification
 

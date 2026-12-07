@@ -16,6 +16,8 @@
 #     Dfam's own (stk edit --update-consensus), and needs stk; the consensus submitted then differs from the
 #     library's. With stk available the file is also checked (stk lint).
 #   * Format and fields follow Dfam_Seeds.md of dfam-curator (https://github.com/Dfam-consortium/dfam-curator).
+#   * #=GF TD is the TSD motif (Ns of its length when only the length is known) for TSDs in at least -c of the
+#     copies; a CC line gives the TSD's length, motif, confidence, p-value and source for every element with one.
 #   * #=GF TP is the full path of the class in the Dfam classification (model/dfam_classes.tsv, columns dfam_id
 #     and dfam_path of the stats). Non-autonomous elements ("-NA" classes of panteraGA) have the path of their
 #     superfamily and a CC line. An accepted element whose class is not in the classification stops the export.
@@ -196,6 +198,21 @@ dfam_version <- {
 }
 
 iupac_ok <- function(s) grepl("^[ACGTRYSWKMBDHVN]+$", s)
+# CC line for the TSD of an element (s: its row of the stats): length, motif, confidence (the fraction of the
+# copies with it), p-value, the evidence it comes from, and what makes it doubtful (TSD_flag, TSD_target_tandem)
+tsd_cc <- function(s, len, motif) {
+  has <- function(col) col %in% names(s) && !is.na(s[[col]]) && nzchar(as.character(s[[col]]))
+  src <- c(flanks = "flanks of the copies", svfind = "empty-site overlap (svfind)", null = "flanks, cross-copy test")
+  x <- sprintf("TSD: %d bp%s, confidence %s (fraction of the copies with it)", len,
+               if (!is.na(motif) && nzchar(motif)) paste0(" (", motif, ")") else "",
+               format(as.numeric(s$TSD_confidence), nsmall = 2))
+  if (has("TSD_pvalue")) x <- paste0(x, ", p-value ", format(as.numeric(s$TSD_pvalue), digits = 3))
+  if (has("TSD_source") && s$TSD_source %in% names(src)) x <- paste0(x, ", from the ", src[[s$TSD_source]])
+  if (has("TSD_flag")) x <- paste0(x, "; motif is a ", s$TSD_flag)
+  if (has("TSD_target_tandem") && as.numeric(s$TSD_target_tandem) >= 0.5)
+    x <- paste0(x, "; ", round(100 * as.numeric(s$TSD_target_tandem)), "% of the copies in a short tandem repeat")
+  paste0(x, ".")
+}
 genome_cols <- if ("Ns" %in% names(stats)) names(stats)[(match("Ns", names(stats)) + 1):ncol(stats)] else character(0)
 
 records <- character(0); report <- list(); missing_acc <- character(0)
@@ -222,9 +239,12 @@ for (k in seq_len(nrow(sel))) {
   if (nchar(de) > 80) de <- sub(" in .*$", "", de)
   if (nchar(de) > 80) die("DE longer than 80 characters: ", de)
 
+  tsd <- toupper(s$TSD_motif)
+  tsd_len <- suppressWarnings(as.integer(s$TSD_length))
   cc <- sprintf("panteraGA element %s, from a comparison of %d genomes.", nm, max(1, length(genome_cols)))
   cc <- c(cc, sprintf("Dfam classification %s%s.", s$dfam_id,
                       if (is.na(dfam_version)) "" else paste0(" (version ", dfam_version, ")")))
+  if (!is.na(tsd_len) && tsd_len > 0) cc <- c(cc, tsd_cc(s, tsd_len, tsd))
   if (endsWith(cls, "-NA")) cc <- c(cc, sprintf("Non-autonomous element of this superfamily (panteraGA class %s).", cls))
   if ("homology_label" %in% names(s) && !is.na(s$homology_label) && !s$homology_label %in% c("", "none"))
     cc <- c(cc, sprintf("Protein homology: %s%s.", s$homology_label,
@@ -251,9 +271,13 @@ for (k in seq_len(nrow(sel))) {
            gf("SE", version),
            gf("BM", paste0(version, " (https://github.com/piosierra/panteraGA); flanks cut at the consensus ends",
                            if (opt$columns == "consensus") "; only the columns of the consensus" else "")))
-  tsd <- toupper(s$TSD_motif)
-  if (!is.na(tsd) && nzchar(tsd) && iupac_ok(tsd) && !is.na(s$TSD_confidence) && s$TSD_confidence >= opt$min_tsd_conf)
-    rec <- c(rec, gf("TD", tsd))
+  # TD: the TSD motif, or its length as Ns when only the length is known (Dfam_Seeds.md), for TSDs in at least
+  # -c of the copies. Its confidence and p-value have no field of their own: they go in a CC line (tsd_cc), for
+  # every TSD found.
+  if (!is.na(tsd_len) && tsd_len > 0 && !is.na(s$TSD_confidence) && s$TSD_confidence >= opt$min_tsd_conf) {
+    if (!is.na(tsd) && nzchar(tsd) && iupac_ok(tsd)) rec <- c(rec, gf("TD", tsd))
+    else rec <- c(rec, gf("TD", strrep("N", tsd_len)))
+  }
   if (!is.null(opt$doi)) rec <- c(rec, gf("RN", "[1]"), gf("RD", opt$doi))
   rec <- c(rec, gf("CC", cc))
   w <- max(nchar(c(ids, "#=GC RF"))) + 2
