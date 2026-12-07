@@ -82,7 +82,7 @@ In the output folder:
 | `mylib-pantera-rejected.fa` | The consensus sequences rejected by the checks |
 | `mylib-pantera-final.stats.tsv` | One row per element, accepted or rejected: why, homology, TSD, structure, copies per genome ([Stats file](#stats-file)) |
 | `mylib-pantera-copies.tsv` | The copies of each accepted element in the genomes, from the clusters and alignments of the run ([Copies file](#copies-file)) |
-| `alignments/` | The alignment behind each consensus (aligned FASTA, `.fa`), named as the element. Each copy shows its flanks in lowercase and the insertion in uppercase |
+| `alignments/` | The alignment behind each consensus (aligned FASTA, `.fa`), named as the element. The first row, `consensus`, is the consensus on its columns, with `-` in the columns of the flanks and where it has no base. Each copy shows its flanks in lowercase and the insertion in uppercase |
 | `annotations/` | A BED file per genome (`<genome>.bed`) with the copies of the accepted elements found as polymorphic insertions, that is, missing in at least one genome. Columns: contig, start, end, element, score, strand. The score is the per mille of the consensus the copy covers (0 for copies taken from the cluster of another consensus, see the copies file). It is the copies file split by genome: no search of the genomes is made, and insertions present in all genomes are not annotated |
 | `pantera.log` | Log of the run |
 
@@ -99,6 +99,7 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 | `name` | Element name, `<class>_<n>-<lib_name>#<class>` |
 | `TE_len` | Length (bp) |
 | `pass` | TRUE: in the library (`-final.fa`); FALSE: rejected (`-rejected.fa`) |
+| `dfam_id`, `dfam_path` | The class in the [Dfam classification](https://dfam-consortium.github.io/dfam-classification/): identifier (`DFC:0000254`) and full path. Non-autonomous elements (`-NA`, a class of panteraGA) have those of their superfamily |
 | `reason` | The rule that accepted or rejected it (see [Classification](#classification) and below) |
 | `homology_*` | Homology call of the classifier ([below](#classification)) |
 | `cluster_size` | Copies (segments) behind the consensus, including segments identical to another one, flanks included (the same insertion in several genomes) |
@@ -140,6 +141,28 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 | `segment` | The svfind segment (`genome#contig:start-end`, the insertion without flanks) |
 
 Nested insertions and elements classified by similarity to another one are other families and keep their own copies; copies of rejected elements that are part of no accepted one are not listed.
+
+## Dfam submission
+
+`scripts/pantera_dfam_export.R` (in the conda package, `pantera_dfam_export.R`) writes the accepted elements of a finished run as Dfam seed alignments (Stockholm), following [Dfam_Seeds.md](https://github.com/Dfam-consortium/dfam-curator/blob/main/Dfam_Seeds.md). It reads the run folder only: library, stats, copies file and `alignments/`.
+
+```
+pantera_dfam_export.R -i mylib_out -u "First Last; ORCID:0000-0000-0000-0000 First Last" -t "Apis mellifera"
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `-i, --input` | | Output folder of the run |
+| `-u, --authors` | | Authors (`AU`), separated by `;`, given names in full |
+| `-t, --taxa` | | NCBI scientific name(s) (`OC`), separated by `;` |
+| `-a, --accessions` | from file names | TSV, genome file and assembly accession. Not needed for genome files named `GCA_...`/`GCF_...` |
+| `-s, --consensus` | `pantera` | `pantera`: `#=GC RF` is the consensus of the library, with `#=GF CT handbuilt` (Dfam's word for a consensus that its own caller does not give for the alignment). `dfam`: Dfam's consensus, called by dfam-curator's `stk` (needed; `-k` gives its path); it can differ from the library's |
+| `-l, --columns` | `all` | The alignment is cut at the first and last base of the consensus, so the flanks are left out. `all` keeps every column in between; `consensus` keeps only the columns where the consensus has a base, and the copies lose the bases they have in the others |
+| `-m, --names` | | Write the element names as `ID` |
+| `-o, --output` | `<input>/<lib>-dfam.stk` | Output file |
+| `-e, -d, -c, -n` | | `DE` template, DOI, min TSD confidence to write `TD` [0.67], do not run `stk lint` |
+
+Rows are the copies of the element's own alignment, named `accession:sequence:start-end_strand` with the coordinates of the copies file. `TP` is the full path of the class in the Dfam classification. With `stk` in the PATH the file is checked with `stk lint`; run `stk lint --genome <assembly>` before submitting. The run must be from panteraGA 2.2 or later.
 
 ## Classification
 

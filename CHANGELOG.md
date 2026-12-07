@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Dfam export
+- New `scripts/pantera_dfam_export.R` (installed as `pantera_dfam_export.R`): the accepted elements of a finished run as Dfam seed alignments, following Dfam_Seeds.md of dfam-curator. The flanks are cut at the exact columns of the consensus, kept by the run; `--columns` keeps all the columns in between or only those of the consensus; `--consensus` writes the consensus of the library (`CT handbuilt`) or has `stk` call Dfam's. `TP` is the full path in the Dfam classification. See "Dfam submission" in the README. It replaces the script of the `dfam-export` branch, which re-aligned the consensus to find its columns and assumed 100 bp flanks.
+- Each alignment in `alignments/` has a first row `consensus`: the consensus on its columns.
+- Stats: new columns `dfam_id` and `dfam_path`, after `reason`.
+- Copies file and annotations: the edges of a copy are now the first and last base of the consensus. The edge columns of the alignment could be columns where the consensus has no base, and a copy with bases there was a few bases longer.
+
 ### Annotations
 - `annotations/` is written in every run: a BED file per genome with the copies of the accepted elements found as polymorphic insertions (missing in at least one genome), from the copies file, with strand and a score (per mille of the consensus covered). No search is made, so it adds no time.
 - The earlier annotation (`-A`: a blastn of the library against every segment, 3 h 44 min of 8 h 17 min for a 10 Gb amphibian) is removed, and with it `-a/--anno_coverage` and `-z/--anno_identity`, which now give an error. `-A` is still accepted and does nothing. The earlier files were named `<genome file>.bed` (`Amel.fa.gz.bed`), had no strand, and listed every segment the library hit, polymorphic or not, with all the elements hitting it in one field; the new ones are `<genome>.bed` (`Amel.bed`), one row per copy.

@@ -484,7 +484,7 @@ wfasta <- function(fasta_data, f) {
 rc_alignment <- function(f) {
   a <- ffasta(f)
   a[, seq := stri_reverse(chartr("ACGTRYKMBDHVacgtrykmbdhv", "TGCAYRMKVHDBtgcayrmkvhdb", seq))]
-  a[, name := ifelse(startsWith(name, ">_R_"), sub("^>_R_", ">", name), sub("^>", ">_R_", name))]
+  a[name != ">consensus", name := ifelse(startsWith(name, ">_R_"), sub("^>_R_", ">", name), sub("^>", ">_R_", name))]
   wfasta(a, f)
 }
 
@@ -934,6 +934,7 @@ init_pantera <- function() {
   # The classifier and its label map (next to this script) and the HMM libraries (pantera_home/model/hmm, the
   # pantera_hmm_v2 folder)
   for (f in c(file.path(pantera_code, "scripts", "pantera_classify.R"), file.path(pantera_code, "model", "label_map.tsv"),
+              file.path(pantera_code, "model", "dfam_classes.tsv"),
               file.path(hmm_libdir(), "prot", "pantera_v5.cal.hmm.gz"))) {
     if (!file.exists(f)) {
       end_pantera(paste("Required file not found:", f))
@@ -2111,11 +2112,16 @@ copy_loci <- function(names, seqs) {
 # Alignment file of a loop 2 cluster (in alignments/), until stats_tes renames it to the element's final name
 cluster_aln_file <- function(u) paste0("cluster_", u, ".fa")
 
-# Writes a cluster's alignment, flanks in lowercase and the insertion in uppercase
-write_cluster_alignment <- function(alim, u) {
+# Writes a cluster's alignment, flanks in lowercase and the insertion in uppercase. The first row, "consensus",
+# is the consensus on its columns: cons_gapped (the consensus over all columns, "-" where it has no base)
+# between its first and last column (cons_s, cons_e), and "-" outside, where the flanks are. Read by the Dfam
+# export and the plots to tell the element's columns from the flanks.
+write_cluster_alignment <- function(alim, u, cons_gapped, cons_s, cons_e) {
   out <- data.table(name = names(alim), seq = case_flanks(names(alim), alim))
   out[, name := paste0(">", gsub(">", "", name))]
-  wfasta(out, outf("alignments", cluster_aln_file(u)))
+  crow <- paste0(strrep("-", cons_s - 1L), toupper(substr(cons_gapped, cons_s, cons_e)),
+                 strrep("-", nchar(cons_gapped) - cons_e))
+  wfasta(rbind(data.table(name = ">consensus", seq = crow), out), outf("alignments", cluster_aln_file(u)))
 }
 
 # Columns of the loop 2 consensus table (process_cluster_2), one row per consensus:
@@ -2124,7 +2130,7 @@ write_cluster_alignment <- function(alim, u) {
 #   cluster, loci     copies (segments) in the cluster; insertion sites (copy_loci)
 #   tsd_*             TSD: length, confidence, motif, p-value, svfind length and support, source, tandem target
 #   gencount          copies per genome, "#genome1---n1---genome2---n2#" (gen_counts)
-#   cons_s, cons_e    first and last alignment column of the consensus (columns of the alignment as written by
+#   cons_s, cons_e    first and last alignment column with a base of the consensus (columns of the alignment as written by
 #                     write_cluster_alignment, before stats_tes turns it to the library strand)
 #   aln_cols          alignment columns
 #   aln_file          alignment file
@@ -2257,16 +2263,21 @@ process_cluster_2 <- function(job) {
       trimmed > loop2_cfg$min_trimmed) {
     num <- function(x) suppressWarnings(as.numeric(paste0(x)))
     chr <- function(x) paste0(x)
+    # First and last column with a consensus base: the edge columns of find_edges_tsd can be columns where
+    # the consensus itself has none
+    cb <- which(utf8ToInt(substr(cc$cons, et$cons_s, et$cons_e)) != 45L)
+    col_s <- as.integer(et$cons_s + cb[1] - 1L)
+    col_e <- as.integer(et$cons_s + cb[length(cb)] - 1L)
     result <- data.table(cluster_id = job$u, seq = cons, cluster = num(n_copies), loci = num(n_loci),
                          tsd_l = num(et$len), tsd_c = num(et$conf), tsd_m = chr(et$motif), tsd_p = num(et$pval),
                          tsd_v = num(et$sv_len), tsd_f = num(et$sv_frac), tsd_s = chr(et$src),
-                         tsd_t = num(et$tandem), gencount = gens, cons_s = as.integer(et$cons_s),
-                         cons_e = as.integer(et$cons_e), aln_cols = nchar(cc$cons),
+                         tsd_t = num(et$tandem), gencount = gens, cons_s = col_s,
+                         cons_e = col_e, aln_cols = nchar(cc$cons),
                          aln_file = cluster_aln_file(job$u))
-    sp <- member_spans(alim, et$cons_s, et$cons_e, cc$cons)
+    sp <- member_spans(alim, col_s, col_e, cc$cons)
     k <- match(sp$name, members$name)
     set(members, k, c("p1", "p2", "rev", "cs", "ce"), sp[, .(p1, p2, rev, cs, ce)])
-    write_cluster_alignment(alim, job$u)
+    write_cluster_alignment(alim, job$u, cc$cons, col_s, col_e)
   }
   done()
 }
@@ -3503,6 +3514,15 @@ stats_tes <- function(final, genomes, loop2) {
   
   stats_data <- cbind(stats_data, gtab)
   stats_data[,name:=gsub("^>","",name)]
+  # The class in the Dfam classification (model/dfam_classes.tsv): its identifier and full path, after `reason`.
+  # Non-autonomous elements ("-NA", a class of panteraGA, not of Dfam) take those of their superfamily. Empty for
+  # a class that is not in it.
+  dfam <- fread(file.path(pantera_code, "model", "dfam_classes.tsv"), sep = "\t", quote = "", na.strings = NULL,
+                colClasses = "character")
+  kd <- match(sub("-NA$", "", sub("^[^#]*#", "", stats_data$name)), dfam[repeatmasker != ""]$repeatmasker)
+  stats_data[, `:=`(dfam_id = fcoalesce(dfam[repeatmasker != ""]$dfam_id[kd], ""),
+                    dfam_path = fcoalesce(dfam[repeatmasker != ""]$dfam_path[kd], ""))]
+  setcolorder(stats_data, c("name", "TE_len", "pass", "reason", "dfam_id", "dfam_path"))
   stats_data$gen_count <- apply(gtab, 1, function(x) {sum(x > 0)})
   fwrite(stats_data, outf(paste0(opt$lib_name, "-pantera-final.stats.tsv")),
          quote = F, row.names = F, sep = "\t")
