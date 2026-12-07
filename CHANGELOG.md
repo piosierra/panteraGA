@@ -4,6 +4,7 @@
 
 ### Added
 - `-S <folder>` runs the structure rules only, on the classified consensi of an earlier run made with `-d`, which now keeps what the rules need in `rules_replay/` (a few hundred kB to a few MB). No genomes are needed and it takes seconds to minutes; with the same code and options the library, stats, copies and domains files are identical to those of the run.
+- An error that stops a run is logged with the call that failed and the chain of functions that led to it, not only R's message.
 - `scripts/rule_coverage.R` counts, for a set of runs, the elements that each rule accepts or rejects.
 - `test/check_run.R` checks the outputs of a run against its genomes (copies, annotations, alignments, domains and the Dfam export), and `test/run_tests.sh` runs it on the two test genomes.
 

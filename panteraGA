@@ -1028,6 +1028,30 @@ read_poly <- function(genomes) {
   flanks
 }
 
+# Runs one step of the pipeline (what: its name in the log). An error ends the run, or with fatal = FALSE is logged
+# and the run goes on. The log gets the step, R's message, the call that failed and the chain of panteraGA
+# functions that led to it (e.g. "stats_tes > na_partner_calls > merge"), which R's message alone does not give.
+# Assignments in expr are made in the global environment, where the step is called from. context = FALSE gives
+# the message alone (wrong options).
+run_step <- function(what, expr, fatal = TRUE, context = TRUE) {
+  chain <- ""
+  res <- tryCatch(withCallingHandlers(expr, error = function(e) {
+    fn <- vapply(sys.calls(), function(cl) substr(paste(deparse(cl[[1]], nlines = 1), collapse = ""), 1, 40), "")
+    from <- max(which(fn == "withCallingHandlers"))
+    fn <- fn[seq_along(fn) > from & seq_along(fn) < length(fn)]   # between this function and the handler
+    fn <- fn[!(fn %in% c("stop", ".handleSimpleError", "h", "signal", "raise_condition", "stopf"))]
+    chain <<- paste(fn, collapse = " > ")
+  }), error = function(e) e)
+  if (inherits(res, "error")) {
+    at <- conditionCall(res)
+    msg <- paste0(what, " -> ", trimws(conditionMessage(res)),
+                  if (context && !is.null(at)) paste0(" [in: ", substr(paste(deparse(at, nlines = 1), collapse = ""), 1, 120), "]"),
+                  if (context && nzchar(chain)) paste0(" [calls: ", chain, "]"))
+    if (fatal) end_pantera(msg) else lx(msg)
+  }
+  invisible(NULL)
+}
+
 # Stops the run if any parallel task failed: an R error, or a worker that ended
 # without a result (for example killed for using too much memory). Every task
 # returns a non-NULL value, so NULL means it did not finish.
@@ -3721,15 +3745,9 @@ cleanup <- function() {
 #   final       classified consensi (classify_tes), the input of the structure rules
 # All files are written in the output folder (outf); the working directory never changes.
 
-invisible(tryCatch({get_libs()}, error = function(err) {
-  end_pantera(paste("Installing libs error ->",geterrmessage()))
-}))
-invisible(tryCatch({opt <- read_pars()}, error = function(err) {
-  end_pantera(paste("Reading parameters error ->",geterrmessage()))
-}))
-invisible(tryCatch({init_pantera()}, error = function(err) {
-  end_pantera(paste("Initialization error ->",geterrmessage()))
-}))
+run_step("Installing libs error", get_libs())
+run_step("Reading parameters error", opt <- read_pars(), context = FALSE)   # messages for the user
+run_step("Initialization error", init_pantera())
 
 # Reproducible runs. The TIR test seeds each element from its own sequence and
 # --seed (seq_seed); this generator also gives any other random draw in a
@@ -3741,63 +3759,41 @@ seg_flanks <- data.table(name = character(), lx = numeric(), rx = numeric(), ov 
 
 rules_only <- nzchar(opt$rules_replay)
 if (rules_only) {
-  invisible(tryCatch({
+  run_step("Rules replay error", {
     rr <- load_rules_inputs()
     genomes <- rr$genomes; seg_flanks <- rr$seg_flanks; loop2 <- rr$loop2; final <- rr$final
     rm(rr)
-  }, error = function(err) {
-    end_pantera(paste("Rules replay error ->",geterrmessage()))
-  }))
+  })
 } else if (nzchar(opt$replay)) {
-  invisible(tryCatch({genomes <- replay_inputs()}, error = function(err) {
-    end_pantera(paste("Replay error ->",geterrmessage()))
-  }))
+  run_step("Replay error", genomes <- replay_inputs())
   seg_flanks <- fread(outf("all_segments_flanks.tsv"), sep = "\t")
 } else {
-  invisible(tryCatch({genome_paths <- make_alignments(opt$genomes)}, error = function(err) {
-    end_pantera(paste("Alignments error ->",geterrmessage()))
-  }))
+  run_step("Alignments error", genome_paths <- make_alignments(opt$genomes))
 
   genomes <- basename(genome_paths)
 
-  invisible(tryCatch({seg_flanks <- read_poly(genomes)}, error = function(err) {
-    end_pantera(paste("Error reading polymorphisms ->",geterrmessage()))
-  }))
+  run_step("Error reading polymorphisms", seg_flanks <- read_poly(genomes))
 }
 # Keyed once, so that the many lookups by segment name (seg_flank_lengths, seg_overlaps: per cluster in loop 2)
 # do not sort the whole table each time (mult = "first" keeps the first row of a name, setkey being stable)
 setkey(seg_flanks, name)
 
 if (!nzchar(opt$replay) && !rules_only) {
-  invisible(tryCatch({find_repeats()}, error = function(err) {
-    end_pantera(paste("Error round 1 ->",geterrmessage()))
-  }))
+  run_step("Error round 1", find_repeats())
 }
 
 if (!rules_only) {
-  invisible(tryCatch({loop2 <- cluster_results()}, error = function(err) {
-    end_pantera(paste("Error round 2 ->",geterrmessage()))
-  }))
-  invisible(tryCatch({final <- classify_tes(loop2$consensi)}, error = function(err) {
-    end_pantera(paste("Error Classification ->",geterrmessage()))
-  }))
+  run_step("Error round 2", loop2 <- cluster_results())
+  run_step("Error Classification", final <- classify_tes(loop2$consensi))
 }
 if (opt$debug) {
-  invisible(tryCatch({save_rules_inputs(final, genomes, loop2)}, error = function(err) {
-    end_pantera(paste("Error saving the rules replay ->",geterrmessage()))
-  }))
+  run_step("Error saving the rules replay", save_rules_inputs(final, genomes, loop2))
 }
-invisible(tryCatch({stats_tes(final, genomes, loop2)}, error = function(err) {
-  end_pantera(paste("Error Stats ->",geterrmessage()))
-}))
+run_step("Error Stats", stats_tes(final, genomes, loop2))
 if (opt$plots) {
-  invisible(tryCatch({make_plots()}, error = function(err) {
-    lx(paste("Plots not made ->", geterrmessage()))
-  }))
+  run_step("Plots not made", make_plots(), fatal = FALSE)
 }
-invisible(tryCatch({cleanup()}, error = function(err) {
-  end_pantera(paste("Error cleaning up ->",geterrmessage()))
-}))
+run_step("Error cleaning up", cleanup())
 
 
 
