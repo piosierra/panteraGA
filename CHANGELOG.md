@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Copies of each family
+- New output `<lib>-pantera-copies.tsv`: the copies of each accepted element in every genome, with their coordinates, strand and (for the element's own cluster) the consensus positions covered, taken from the loop 2 alignments. An element also gets the copies of the clusters whose consensus was removed for it (identical or near-identical consensus) or rejected as part of it (redundant, contained, solo LTR, internal deletion, 3' fragment). See "Copies file" in the README. It is the base of the genome annotations and the Dfam export.
+- Segments identical to another one, flanks included (the same insertion in two genomes, or a copy in a segmental duplication) were dropped before loop 2 and counted nowhere. They are still not aligned, but each is now a copy at the locus of its twin: it counts in `cluster_size` and in its genome's column, not in `loci`, and is listed in the copies file (`copy` `identical`). Counts per genome can go up, so the min-copies rule (`-e`) can accept elements it rejected.
+- With `-d`, `loop2_members.tsv` has the kind of each copy (`copy`) and its position in the alignment (`p1`, `p2`, `rev`, `cs`, `ce`).
+
 ### Dfam classification
 - The classes are checked against the Dfam classification (https://github.com/Dfam-consortium/dfam-classification), now a versioned ontology with a permanent identifier per class (`DFC:0000254` is `LTR/Gypsy`). Version 1.0.0 is the Dfam 4.0 classification with no class added, removed, renamed or moved, and all 109 classes of `model/label_map.tsv` are classes of it that families can be assigned to, so no class name changes. `model/dfam_classes.tsv` is a copy of that version (identifier, full path, RepeatMasker name), for the Dfam export. `scripts/check_dfam_classes.R` repeats the check, against the copy or against a newer release, and lists what a newer release changes.
 

@@ -2152,10 +2152,55 @@ empty_consensi <- function() {
              cons_e = integer(), aln_cols = integer(), aln_file = character())
 }
 
+# Columns of the loop 2 members table (process_cluster_2), one row per copy (segment) of a cluster with a
+# consensus:
+#   cluster_id   loop 2 cluster number
+#   name         segment (">genome#contig:start-end")
+#   locus        first segment of its insertion site (copy_loci); for an identical twin, the locus of its twin
+#   copy         "aligned": a row of the alignment; "same_locus": a copy of a locus left out of the alignment
+#                (one copy per locus is aligned); "identical": identical to another segment, flanks included
+#   p1, p2       aligned copies: first and last base of the segment (flanks included, as stored, 1-based) inside
+#                the consensus columns (member_spans); NA when it has no base there
+#   rev          aligned copies: reversed in the alignment (mafft "_R_")
+#   cs, ce       aligned copies: consensus positions of those two bases, in the orientation of the alignment
+#   opp          same_locus copies: on the other strand from the aligned copy of the locus (the locus lies in a
+#                region inverted between the genomes); by the k-mers of the whole segments, flanks included
+empty_members <- function() {
+  data.table(cluster_id = integer(), name = character(), locus = character(), copy = character(),
+             opp = logical(), p1 = integer(), p2 = integer(), rev = logical(), cs = integer(), ce = integer())
+}
+
+# Where each row of a cluster alignment lies inside the consensus. alim: aligned rows (named, mafft "_R_" prefix
+# for reversed copies); cons_s, cons_e: first and last consensus column; cons_gapped: the consensus over all
+# columns ("-" where it has no base). Returns one row per alignment row: name (no "_R_"), rev, p1, p2 (first and
+# last base of the row inside the consensus columns, counted on the segment as stored, i.e. on the forward
+# strand of the genome), cs, ce (consensus positions of those bases: the consensus base at or after the first
+# one and at or before the last one).
+member_spans <- function(alim, cons_s, cons_e, cons_gapped) {
+  nm <- gsub(">", "", names(alim))
+  rev <- startsWith(nm, "_R_")
+  cb <- cumsum(utf8ToInt(cons_gapped) != 45L)          # consensus bases up to each column
+  cb0 <- if (cons_s > 1) cb[cons_s - 1] else 0L
+  out <- rbindlist(lapply(seq_along(alim), function(i) {
+    base <- utf8ToInt(alim[[i]]) != 45L
+    n <- sum(base)
+    cols <- which(base[cons_s:cons_e]) + cons_s - 1L
+    if (length(cols) == 0) return(list(p1 = NA_integer_, p2 = NA_integer_, cs = NA_integer_, ce = NA_integer_))
+    c1 <- cols[1]; c2 <- cols[length(cols)]
+    a <- sum(base[seq_len(c1 - 1L)])                    # bases of the row before its first one in the consensus
+    b <- sum(base[seq_len(c2)])
+    cs <- (if (c1 > 1) cb[c1 - 1] else 0L) - cb0 + 1L
+    ce <- cb[c2] - cb0
+    list(p1 = if (rev[i]) n - b + 1L else a + 1L, p2 = if (rev[i]) n - a else b,
+         cs = as.integer(cs), ce = as.integer(max(ce, 1L)))
+  }))
+  cbind(data.table(name = paste0(">", sub("^_R_", "", nm)), rev = rev), out)
+}
+
 # Aligns one cluster from round 2 and builds its consensus. Returns the consensus (one row of the consensus
-# table, see empty_consensi; NULL if none), the cluster's members (cluster_id, name of the segment, locus: the
-# first segment of its insertion site, aligned: FALSE for the copies of a locus left out of the alignment), the
-# cluster's rank (the order of the consensi in all_consensi.fa), and timing.
+# table, see empty_consensi; NULL if none), the cluster's members (see empty_members), the cluster's rank (the
+# order of the consensi in all_consensi.fa), and timing. job$twins: the segments identical to one of the
+# cluster (cluster_results): they count as copies (cluster, gencount), not as loci.
 process_cluster_2 <- function(job) {
   seqs_clust <- job$seqs
   t_job <- Sys.time()
@@ -2176,17 +2221,27 @@ process_cluster_2 <- function(job) {
   # One copy per locus (copy_loci): orthologous copies (the same insertion in several genomes) have conserved
   # flanks, which fail the segmental-duplication test below and bias the TSD. All copies still count in the
   # name (_clus, _gens); _loci is the number of loci.
-  n_copies <- nrow(seqs_clust)
-  gens <- gen_counts(seqs_clust$name)
+  n_copies <- nrow(seqs_clust) + nrow(job$twins)
+  gens <- gen_counts(c(seqs_clust$name, job$twins$name))
   loc <- copy_loci(seqs_clust$name, seqs_clust$seq)
   n_loci <- sum(!duplicated(loc))
-  members <- data.table(cluster_id = job$u, name = seqs_clust$name, locus = seqs_clust$name[loc], aligned = TRUE)
+  members <- data.table(cluster_id = job$u, name = seqs_clust$name, locus = seqs_clust$name[loc], copy = "aligned",
+                        opp = FALSE)
   # With fewer than -m loci all copies are aligned, as before: with 2 sequences the conservation of the flanks
   # (segmental-duplication test) is mostly chance
   if (n_loci >= opt$min_cluster) {
-    members[, aligned := !duplicated(loc)]
+    members[duplicated(loc), copy := "same_locus"]
+    for (i in which(duplicated(loc))) {
+      set(members, i, "opp", !same_strand(toupper(seqs_clust$seq[i]), toupper(seqs_clust$seq[loc[i]])))
+    }
     seqs_clust <- seqs_clust[!duplicated(loc)]
   }
+  if (nrow(job$twins) > 0) {
+    members <- rbind(members, data.table(cluster_id = job$u, name = job$twins$name,
+                                         locus = members$locus[match(job$twins$twin, members$name)],
+                                         copy = "identical", opp = FALSE))
+  }
+  members[, `:=`(p1 = NA_integer_, p2 = NA_integer_, rev = NA, cs = NA_integer_, ce = NA_integer_)]
   clust_temp <- strsplit(seqs_clust$seq, "")
   names(clust_temp) <- seqs_clust$name
   seqs <- ape::as.DNAbin(clust_temp)
@@ -2224,22 +2279,147 @@ process_cluster_2 <- function(job) {
                          tsd_t = num(et$tandem), gencount = gens, cons_s = as.integer(et$cons_s),
                          cons_e = as.integer(et$cons_e), aln_cols = nchar(cc$cons),
                          aln_file = cluster_aln_file(job$u))
+    sp <- member_spans(alim, et$cons_s, et$cons_e, cc$cons)
+    k <- match(sp$name, members$name)
+    set(members, k, c("p1", "p2", "rev", "cs", "ce"), sp[, .(p1, p2, rev, cs, ce)])
     write_cluster_alignment(alim, job$u)
   }
   done()
 }
 
+# TRUE if sequence a is on the same strand as b, FALSE if on the other one: by the k-mers of a found in b and in
+# its reverse complement (ties, e.g. no shared k-mer: TRUE).
+same_strand <- function(a, b, k = 11L) {
+  if (is.na(a) || is.na(b) || nchar(a) < k || nchar(b) < k) return(TRUE)
+  kms <- function(x) stri_sub(x, seq_len(nchar(x) - k + 1L), length = k)
+  ka <- unique(kms(a))
+  sum(ka %in% kms(b)) >= sum(ka %in% kms(rc(b)))
+}
+
+# The copies of the accepted families (<lib>-pantera-copies.tsv), one row per copy, from the loop 2 clusters:
+# no search of the genomes. A family has the copies of its own cluster and of the clusters whose consensus was
+# removed for it or rejected as part of it:
+#   self                 its own cluster
+#   identical_consensus  a cluster with the same consensus (classify_tes keeps one)
+#   duplicate            a near-identical consensus removed before the rules (stats_tes, "Remove dups")
+#   redundant, contained, solo_LTR, internal_deletion, fragment
+#                        a rejected element: redundant with it, contained in it, a solo LTR or an internal
+#                        deletion of it, or (rejected for another reason, with none of those) a 3' fragment of it
+# A rejected element that points to another rejected one is followed to the accepted one at the end of the
+# chain, if any; `relation` is the first step and `source` the element (or cluster_<n>, for the consensi with
+# no row in the stats). Nested insertions and elements classified by similarity are other families.
+# Coordinates are BED-like (0-based start, end not included), on the forward strand of the genome, and cover the
+# part of the copy inside the consensus columns of its alignment (member_spans). Copies that are not a row of
+# an alignment (copy same_locus or identical) take the edges of the aligned copy of their locus, measured from
+# the ends of the insertion (swapped for a copy on the other strand from it, members column opp). strand is that of the family's consensus in the library. cons_start and cons_end
+# (consensus positions covered) are given for the family's own cluster only.
+# tes: stats_tes table with final names (no ">"), work ids, pass, flipped, cluster_id and the columns redundant,
+# container, partner, partner_type, fragment_of (final names). dup_map: cluster_id of each consensus removed as
+# near-identical and the work id of the one kept.
+write_copies <- function(tes, loop2, dup_map) {
+  out_file <- outf(paste0(opt$lib_name, "-pantera-copies.tsv"))
+  cols <- c("family", "genome", "contig", "start", "end", "strand", "cons_start", "cons_end", "relation",
+            "source", "copy", "locus", "segment")
+  empty <- function() {
+    fwrite(as.data.table(setNames(rep(list(character()), length(cols)), cols)), out_file, sep = "\t")
+    lx("Copies of the accepted families: 0")
+    invisible(NULL)
+  }
+  cons <- loop2$consensi
+  mem <- copy(loop2$members)
+  if (nrow(cons) == 0 || nrow(mem) == 0 || !any(tes$pass)) return(empty())
+  # Rejected elements: the element they are part of
+  par <- rep(NA_character_, nrow(tes)); prel <- rep(NA_character_, nrow(tes))
+  step <- function(to, label) {
+    k <- is.na(par) & !is.na(to) & !tes$pass
+    par[k] <<- to[k]; prel[k] <<- label[k]
+  }
+  step(tes$redundant, rep("redundant", nrow(tes)))
+  step(tes$container, rep("contained", nrow(tes)))
+  step(fifelse(tes$partner_type %in% c("solo_LTR", "internal_deletion"), tes$partner, NA_character_), tes$partner_type)
+  step(tes$fragment_of, rep("fragment", nrow(tes)))
+  # Clusters: their element, or the one their consensus was removed for
+  cl <- data.table(cluster_id = cons$cluster_id, cseq = cons$seq)
+  cl[, elem := tes$name[match(cluster_id, tes$cluster_id)]]
+  cl[, dupk := tes$name[match(dup_map$kept[match(cluster_id, dup_map$cluster_id)], tes$work_id)]]
+  first <- match(cons$seq, cons$seq)
+  cl[, ident := fifelse(first != seq_len(.N), fcoalesce(elem[first], dupk[first]), NA_character_)]
+  cl[, e0 := fcoalesce(elem, ident, dupk)]
+  k0 <- match(cl$e0, tes$name)
+  cl[, relation := fifelse(!is.na(elem), fifelse(tes$pass[k0], "self", prel[k0]),
+                           fifelse(first != seq_len(.N), "identical_consensus", "duplicate"))]
+  fam <- cl$e0
+  for (i in 1:10) {
+    k <- match(fam, tes$name)
+    go <- !is.na(k) & !tes$pass[k]
+    if (!any(go)) break
+    fam[go] <- par[k[go]]
+  }
+  k <- match(fam, tes$name)
+  fam[is.na(k) | !tes$pass[k]] <- NA_character_
+  cl[, family := fam]
+  cl <- cl[!is.na(family)]
+  if (nrow(cl) == 0) return(empty())
+  cl[, source := fifelse(is.na(elem), paste0("cluster_", cluster_id), elem)]
+  kf <- match(cl$family, tes$name)
+  cl[, fam_len := nchar(tes$seq[kf])]
+  # Strand of the cluster's alignment against the family's consensus in the library
+  cl[, crev := fifelse(relation == "self", tes$flipped[kf] %in% TRUE,
+                       !mapply(function(a, b, self) if (self) TRUE else same_strand(a, b), cseq, tes$seq[kf],
+                               relation == "self"))]
+  mem <- mem[cluster_id %in% cl$cluster_id]
+  # Edges of each copy: its own if it is a row of the alignment, else those of the aligned copy of its locus
+  crd <- function(nm) {
+    b <- sub("^>", "", nm)
+    rg <- sub(".*:", "", b)
+    data.table(genome = sub("#.*", "", b), contig = sub(":[^:]*$", "", sub("^[^#]*#", "", b)),
+               s = as.numeric(sub("-.*", "", rg)), e = as.numeric(sub(".*-", "", rg)))
+  }
+  mem <- cbind(mem, crd(mem$name), seg_flank_lengths(mem$name))
+  r <- mem[mem[, .(cluster_id, name = locus)], on = .(cluster_id, name), mult = "first"]   # the locus's aligned copy
+  own <- mem$copy == "aligned"
+  trim_l <- r$p1 - 1 - r$lx                    # bases of the insertion left out at each end (negative: flank bases in)
+  trim_r <- r$lx + r$e - r$s - r$p2
+  mem[, `:=`(start = fifelse(own, s - lx + p1 - 1, s + fifelse(opp, trim_r, trim_l)),
+             end = fifelse(own, s - lx + p2, e - fifelse(opp, trim_l, trim_r)),
+             rrev = fifelse(own, rev, xor(r$rev, opp)), rcs = fifelse(own, cs, r$cs), rce = fifelse(own, ce, r$ce))]
+  mem[!own & !is.na(start) & end <= start, `:=`(start = s, end = e)]
+  n_none <- sum(is.na(mem$start))
+  mem <- mem[!is.na(start)]
+  mem[start < 0, start := 0]
+  mem <- merge(mem, cl[, .(cluster_id, family, relation, source, crev, fam_len)], by = "cluster_id")
+  mem[, strand := fifelse(xor(rrev, crev), "-", "+")]
+  mem[, `:=`(cons_start = fifelse(relation != "self", NA_integer_, fifelse(crev, fam_len - rce + 1L, rcs)),
+             cons_end = fifelse(relation != "self", NA_integer_, fifelse(crev, fam_len - rcs + 1L, rce)))]
+  out <- mem[, .(family, genome, contig, start, end, strand, cons_start, cons_end, relation, source, copy,
+                 locus = sub("^>", "", locus), segment = sub("^>", "", name))]
+  setorder(out, genome, contig, start, end)
+  fwrite(out, out_file, sep = "\t", scipen = 50)
+  lx(paste0("Copies of the accepted families: ", nrow(out), " in ", uniqueN(out$family), " families (own cluster: ",
+            sum(out$relation == "self"), ", from other clusters: ", sum(out$relation != "self"),
+            "; not a row of an alignment: ", sum(out$copy != "aligned"), "); with no base in the consensus, left out: ",
+            n_none))
+  invisible(out)
+}
+
 # Loop 2: one clustering of the loop-1 candidates, then one alignment and consensus per cluster. Returns the
 # consensus table (empty_consensi) in cluster order and the members of the clusters with a consensus
-# (process_cluster_2). With -d both are written (loop2_consensi.tsv, loop2_members.tsv), and the consensi as
-# FASTA (all_consensi.fa, named cluster_<n>).
+# (process_cluster_2; empty_members for the columns). With -d both are written (loop2_consensi.tsv,
+# loop2_members.tsv), and the consensi as FASTA (all_consensi.fa, named cluster_<n>).
 cluster_results <- function() {
   cons <- empty_consensi()
-  members <- data.table(cluster_id = integer(), name = character(), locus = character(), aligned = logical())
+  members <- empty_members()
   segments_unique <- ffasta(outf("segments_candidates.fa"))
   if (nrow(segments_unique) > 0) {
     lx(paste("Total Unique segments:", nrow(segments_unique)))
-    segments_unique <- segments_unique[!duplicated(segments_unique$seq)]
+    # Segments identical to an earlier one, flanks included (the same insertion in two genomes, or a copy in a
+    # segmental duplication), are not clustered or aligned again: each is a copy at the locus of its twin
+    # (twins: name, twin), counted in its cluster and genome and annotated with its twin's edges.
+    dup <- duplicated(segments_unique$seq)
+    twins <- data.table(name = segments_unique$name[dup],
+                        twin = segments_unique$name[!dup][match(segments_unique$seq[dup], segments_unique$seq[!dup])])
+    lx(paste("Segments identical to another one, flanks included (copies at its locus):", nrow(twins)))
+    segments_unique <- segments_unique[!dup]
     segments_unique[, len := nchar(seq)]
     segments_unique <- segments_unique[order(-len)]
     lx(paste("Total Unique segments no dups:", nrow(segments_unique)))
@@ -2264,7 +2444,8 @@ cluster_results <- function() {
     kept <- cl[n >= opt$min_cluster]
     sg <- segments_unique[kept[, .(name, clus)], on = "name", nomatch = 0]
     jobs <- lapply(split(sg[, .(name, seq)], sg$clus), function(s) s)
-    jobs <- lapply(seq_along(jobs), function(k) list(u = as.integer(names(jobs)[k]), seqs = jobs[[k]], rank = k))
+    jobs <- lapply(seq_along(jobs), function(k) list(u = as.integer(names(jobs)[k]), seqs = jobs[[k]], rank = k,
+                                                     twins = twins[twin %in% jobs[[k]]$name]))
     lx(paste("Clusters to align:", length(jobs)))
     if (length(jobs) > 0) {
       # Step 2: align all clusters (in parallel), largest first so that no long
@@ -2330,7 +2511,7 @@ classify_tes <- function(consensi) {
   final[, name := paste0(name, "#", Prediction)]
   if (opt$debug) fwrite(final, paste0(file, ".statspre"), sep = "\t")
   return(final[, c("name", "seq", "cluster", "loci", "tsd_l", "tsd_c", "tsd_m", "tsd_p", "tsd_v", "tsd_f", "tsd_s", "tsd_t",
-                   "gencount", "aln_file", "prot_strand",
+                   "gencount", "aln_file", "cluster_id", "prot_strand",
                    names(hom_stats)), with = FALSE])
 }
 
@@ -2484,10 +2665,11 @@ hit_cover <- function(hits) {
 
 
 # final: the classified consensi (from classify_tes); genomes: genome names.
-stats_tes <- function(final, genomes) {
+stats_tes <- function(final, genomes, loop2) {
   lx("Stats start")
+  dup_map <- data.table(cluster_id = integer(), kept = character())   # near-identical consensi removed -> kept id
   tes <- final[, c("name", "seq", "cluster", "loci", "tsd_l", "tsd_c", "tsd_m", "tsd_p", "tsd_v", "tsd_f", "tsd_s", "tsd_t",
-                   "gencount", "aln_file", "prot_strand",
+                   "gencount", "aln_file", "cluster_id", "prot_strand",
                    names(hom_stats)), with = FALSE]
   # Classes from homology, before any structure rule: partners are the elements classified here (na_partner_calls)
   cls0 <- data.table(wid = gsub("^>", "", gsub("#.*", "", tes$name)), cls = gsub(".*#", "", tes$name))
@@ -2636,6 +2818,7 @@ stats_tes <- function(final, genomes) {
       removed <- c(removed, q); kept <- c(kept, pp)
     }
     dups_list <- removed
+    dup_map <- data.table(cluster_id = tes$cluster_id[match(removed, tes$name)], kept = gsub("#.*", "", kept))
     te_data_mix <- te_data_mix[!(qseqid %in% dups_list)]
     te_data_mix <- te_data_mix[!(sseqid %in% dups_list)]
     
@@ -3258,6 +3441,7 @@ stats_tes <- function(final, genomes) {
       if (isTRUE(tes$flipped[k])) rc_alignment(new_aln)   # match the library orientation
     }
   }
+  write_copies(tes, loop2, dup_map)
   tes[, name := paste0(">", name)]
   
   if ("by_call" %in% names(tes)) {
@@ -3426,7 +3610,7 @@ invisible(tryCatch({loop2 <- cluster_results()}, error = function(err) {
 invisible(tryCatch({final <- classify_tes(loop2$consensi)}, error = function(err) {
   end_pantera(paste("Error Classification ->",geterrmessage()))
 }))
-invisible(tryCatch({stats_tes(final, genomes)}, error = function(err) {
+invisible(tryCatch({stats_tes(final, genomes, loop2)}, error = function(err) {
   end_pantera(paste("Error Stats ->",geterrmessage()))
 }))
 # Genome annotation only with -A: a blastn of the library against every segment, the slowest step with large

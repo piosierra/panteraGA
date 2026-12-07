@@ -68,7 +68,7 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-w, --tandem_min_len` | 1000 | Min length of the tandem arrays masked, in bp. Shorter arrays add little alignment time, but are found inside some TEs (e.g. in LTRs), whose copies masking can lose. `0` masks them all |
 | `-A, --annotate` | | Write `annotations/`, a BED file per genome with the copies of each accepted element. Off by default: it is a blastn of the library against every segment, the slowest step with large genomes. BLAST reports at most 500 copies per element, so families with more copies are only partly annotated |
 | `-k, --keep_alignments` | | Keep the FastGA alignments, named after the two genomes (`<genome1>_<genome2>.1aln`). A run reuses the alignments it finds in its output folder, including ones named `pantera<n>.1aln` by earlier versions |
-| `-d, --debug` | | Keep intermediate files (all segments in `pantera_lib_0.fa`, the loop 1 output in `segments_candidates.fa`, the clusters of each loop in `loop1_clusters.tsv` and `loop2_clusters.tsv` (columns `name` segment, `clus` cluster number, `n` segments in the cluster), the loop 2 consensi before classification (`all_consensi.fa`, named `cluster_<n>`), their table `loop2_consensi.tsv` (copies, loci, TSD, copies per genome, and `cons_s`, `cons_e`: the alignment columns where the consensus starts and ends) and the members of their clusters `loop2_members.tsv` (`name` segment, `locus` first segment of its insertion site, `aligned` FALSE for copies of a locus left out of the alignment), the classifier's per-chunk tool outputs in `hmm_classifier/`), and write the loop 2 alignment timing (`loop2_mafft_timing.tsv`; summarise it with `scripts/loop2_timing_summary.R`). A `-d` run can be replayed with `-R` |
+| `-d, --debug` | | Keep intermediate files (all segments in `pantera_lib_0.fa`, the loop 1 output in `segments_candidates.fa`, the clusters of each loop in `loop1_clusters.tsv` and `loop2_clusters.tsv` (columns `name` segment, `clus` cluster number, `n` segments in the cluster), the loop 2 consensi before classification (`all_consensi.fa`, named `cluster_<n>`), their table `loop2_consensi.tsv` (copies, loci, TSD, copies per genome, and `cons_s`, `cons_e`: the alignment columns where the consensus starts and ends) and the members of their clusters `loop2_members.tsv` (`name` segment, `locus` first segment of its insertion site, `copy` as in the copies file, and the position of aligned copies inside the consensus columns), the classifier's per-chunk tool outputs in `hmm_classifier/`), and write the loop 2 alignment timing (`loop2_mafft_timing.tsv`; summarise it with `scripts/loop2_timing_summary.R`). A `-d` run can be replayed with `-R` |
 | `-R, --replay` | | Folder of an earlier run made with `-d`: start at loop 2 with its clusters (`loop2_clusters.tsv`, `segments_candidates.fa`, `all_segments_flanks.tsv`), skipping the alignments and loop 1. Use the same genome list and options. MMseqs2 linclust gives slightly different clusters in identical runs (about 0.5% of the clusters), so `-R` is the way to get identical results when testing changes to the later steps; the output folder must be another one |
 | `-v, --verbose` | | Show log messages on screen |
 | `-V, --version` | | Show the version and exit |
@@ -83,6 +83,7 @@ In the output folder:
 | `mylib-pantera-final.fa` | The library: the TE consensus sequences accepted by the structural checks |
 | `mylib-pantera-rejected.fa` | The consensus sequences rejected by the checks |
 | `mylib-pantera-final.stats.tsv` | One row per element, accepted or rejected: why, homology, TSD, structure, copies per genome ([Stats file](#stats-file)) |
+| `mylib-pantera-copies.tsv` | The copies of each accepted element in the genomes, from the clusters and alignments of the run ([Copies file](#copies-file)) |
 | `alignments/` | The alignment behind each consensus (aligned FASTA, `.fa`), named as the element. Each copy shows its flanks in lowercase and the insertion in uppercase |
 | `annotations/` | Only with `-A`: a BED file per genome with the copies of each accepted element |
 | `pantera.log` | Log of the run |
@@ -102,7 +103,7 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 | `pass` | TRUE: in the library (`-final.fa`); FALSE: rejected (`-rejected.fa`) |
 | `reason` | The rule that accepted or rejected it (see [Classification](#classification) and below) |
 | `homology_*` | Homology call of the classifier ([below](#classification)) |
-| `cluster_size` | Copies (segments) behind the consensus |
+| `cluster_size` | Copies (segments) behind the consensus, including segments identical to another one, flanks included (the same insertion in several genomes) |
 | `loci` | Insertion sites: copies of the same insertion in several genomes count once |
 | `TSD_*` | Target site duplication ([below](#element-edges-tsds-and-partners)) |
 | `gen_count` | Genomes with at least one copy |
@@ -122,6 +123,24 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 | `self_structure` | `tandem:<period>` when a direct self-match covers at least half of the element at an offset (period) of up to 500 bp; `palindrome` when an inverted one covers at least 60% of it; empty otherwise |
 | `Ns` | Number of N bases |
 | one column per genome | Copies in that genome (column named as the genome file) |
+
+### Copies file
+
+`mylib-pantera-copies.tsv` has one row per copy of an accepted element, taken from the loop 2 clusters (no search of the genomes, so only copies inside polymorphic segments are listed). An element has the copies of its own cluster and of the clusters whose consensus was removed for it or rejected as part of it.
+
+| Column | Meaning |
+|---|---|
+| `family` | The accepted element |
+| `genome`, `contig`, `start`, `end` | Position of the copy: 0-based start, end not included (as in BED), on the forward strand |
+| `strand` | Strand of the copy against the consensus in the library |
+| `cons_start`, `cons_end` | Consensus positions the copy covers, for the copies of the element's own cluster (`relation` `self`) |
+| `relation` | `self`: the element's own cluster. `identical_consensus`: a cluster with the same consensus. `duplicate`: a near-identical consensus removed before the rules. `redundant`, `contained`, `solo_LTR`, `internal_deletion`, `fragment`: the cluster of a rejected element that is redundant with the family, contained in it, a solo LTR or an internal deletion of it, or a 3' fragment of it. A rejected element that points to another rejected one is followed to the accepted one |
+| `source` | The element whose cluster holds the copy (a row of the stats file), or `cluster_<n>` for consensi removed before the rules |
+| `copy` | `aligned`: a row of the alignment; its edges are the first and last base inside the consensus columns. `same_locus`: a copy of a locus left out of the alignment (one copy per locus is aligned). `identical`: a segment identical to another one, flanks included. The last two take the edges of the aligned copy of their locus, measured from the ends of the insertion |
+| `locus` | The first segment of the copy's insertion site: copies with the same `locus` are one insertion in several genomes |
+| `segment` | The svfind segment (`genome#contig:start-end`, the insertion without flanks) |
+
+Nested insertions and elements classified by similarity to another one are other families and keep their own copies; copies of rejected elements that are part of no accepted one are not listed.
 
 ## Classification
 
