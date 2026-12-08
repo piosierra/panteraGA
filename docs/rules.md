@@ -194,7 +194,11 @@ Why:
 
 1. Keep `-d` runs of several unrelated genomes (their `rules_replay/` folders are enough).
 2. Change the rule or threshold and replay each run with `-S` into a new folder.
-3. Compare the stats files, and look at every element whose `pass`, class or `reason` changed.
+3. Compare the stats files, and look at every element whose `pass`, class or `reason` changed:
+   `scripts/replay_diff.R <before> <after>` lists the elements whose acceptance changed, matched by sequence.
+   Where a curated library of the species exists, `scripts/score_library.R <run folder> <library.fa>` scores the
+   run against it (full-length, fragment or variant, mosaic...) and `replay_diff.R -s` says what the change
+   removes in those terms, and which families it leaves without a full-length element.
 4. Run `scripts/rule_coverage.R` on the replays to see how many runs the rule decides in.
 
 A change that only helps the genome it was found on is a reason to look for the general property behind it (a TSD,

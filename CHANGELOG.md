@@ -16,6 +16,7 @@
 - `docs/rules.md`: the structure rules in the order they run, with the reason each writes, its thresholds and the observation behind it.
 - An error that stops a run is logged with the call that failed and the chain of functions that led to it, not only R's message.
 - `scripts/rule_coverage.R` counts, for a set of runs, the elements that each rule accepts or rejects.
+- `scripts/score_library.R` scores the elements of a run against a curated library of the species (full-length, fragment or variant, mosaic...), and `scripts/replay_diff.R` lists the elements whose acceptance differs between two replays, with those scores if given.
 - `test/check_run.R` checks the outputs of a run against its genomes (copies, annotations, alignments, domains and the Dfam export), and `test/run_tests.sh` runs it on the two test genomes.
 
 ## [2.2.0]
