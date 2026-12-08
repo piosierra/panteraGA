@@ -208,6 +208,7 @@ rules_cfg <- list(
   dirs_itr_max = 300,     #
   dirs_itr_gap = 60,      #   ending within this many bp of both ends (the inner complementary region sits
                           #   30-50 bp from one end), confirm weak DIRS calls
+  struct_max_evalue = 0.01, # a self-match not at both ends is reported as the structure up to this E-value
   pal_frac = 0.45,        # a "TIR" longer than this fraction of the element is a palindrome, not a TIR
   self_tandem_cover = 0.5,  # stats self_structure: tandem when a direct self-match covers this fraction of the
   self_tandem_period = 500, #   element with an offset (period) up to this many bp,
@@ -3019,6 +3020,10 @@ stats_tes <- function(final, genomes, loop2) {
     te_data <- te_data[check == T]
     te_data[, check_type := ((qend - qstart) * (send - sstart)) < 0]
     te_data[, tgap := lgap + rgap]
+    # A self-match away from the ends is the element's structure only if it is significant: the search keeps
+    # matches up to an E-value of 500, for short TIRs at the ends. (In a palindromic Neptune derivative of E. cirrhosa
+    # the structure was a 114 bp direct match at 65% identity, E = 26, between its two arms.)
+    te_data <- te_data[(lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap) | evalue <= rules_cfg$struct_max_evalue]
     te_data <- te_data[order(tgap)][, .SD[1], qseqid]
     te_data$type <- "LTR"
     te_data[check_type == T, type := "TIR"]
