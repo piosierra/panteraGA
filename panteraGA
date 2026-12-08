@@ -170,7 +170,16 @@ rules_cfg <- list(
                           #   its accepted elements, subfamilies included; at 98% about 7%.)
   contain_cover = 0.98,   # contained elements: min fraction of their length matched
   contain_ident = 98,     #   by one hit of a longer accepted element, at min identity (%),
-  contain_classes = c("LINE", "LTR", "PLE", "RC"),  # of these classes (not DNA): rejected
+  contain_classes = c("LINE", "LTR", "PLE", "RC", "SINE", "Unknown"),  # of these classes (not DNA): rejected
+  contain_piece_cover = 0.98, # a piece (shorter than its container by more than red_len_diff): min fraction
+  contain_piece_ident = 90,   #   matched and min identity (%). Lengths within red_len_diff are two versions of
+                          #   one element, left to contain_cover and contain_ident (and to "redundant with")
+  contain_longest_classes = c("LINE", "LTR", "PLE", "RC"), # containers that are the whole element whatever the
+                          #   support of the piece (5' truncated copies outnumber the whole LINE). A container of
+                          #   another class holds only pieces (not versions of its length), found at no more
+                          #   loci than itself, and one without a homology call holds none with a call: in an
+                          #   octopus a 3.8 kb Unknown at 23 loci with a SINE inside took 39 SINEs, among them
+                          #   the 180 bp element at 397 loci
   anchor_cover = 0.9,     # 3'-anchored relatives: min coverage of the shorter element,
   anchor_ident = 90,      #   min identity (%),
   anchor_end = 30,        #   max distance of the match from the container's 3' end
@@ -2937,7 +2946,7 @@ stats_tes <- function(final, genomes, loop2) {
              tail5_motif = t5$tail_motif, tail5_len = t5$tail_len)]
   wfasta(tes[, c("name", "seq")], tmp_tes)
   system(paste0("makeblastdb -in ", shQuote(tmp_tes), " -dbtype nucl 1> /dev/null"))
-  contain_pairs <- data.table(small = character(), big = character())
+  contain_pairs <- data.table(small = character(), big = character(), strict = logical(), near = logical())
   nested_pairs <- data.table(small = character(), big = character())
   red_pairs <- data.table(a = character(), b = character())
   te_data <- rules_blast("self", tmp_tes, tmp_tes)
@@ -3077,16 +3086,20 @@ stats_tes <- function(final, genomes, loop2) {
     ## The shorter element's terminal tails (detect_tail, either end) are left out of its length: tails of
     ## the copies of one family differ in length (polyA), so a fragment whose tail is longer than the
     ## container's escaped containment (L1 3' fragments in human HG002, accepted as large clusters).
-    cp <- te_data_mix[lente.x != lente.y & pident >= rules_cfg$contain_ident]
+    cp <- te_data_mix[lente.x != lente.y & pident >= min(rules_cfg$contain_ident, rules_cfg$contain_piece_ident)]
     cp[, q_small := lente.x < lente.y]
     tails <- tes[, .(nm = name, tl = tail3_len + tail5_len)]
     cp[, small_tail := tails$tl[match(fifelse(q_small, qseqid, sseqid), tails$nm)]]
     cp[is.na(small_tail), small_tail := 0]
     cp[, span := pmin(1, fifelse(q_small, abs(qend - qstart) + 1, abs(send - sstart) + 1) /
                          pmax(1, pmin(lente.x, lente.y) - small_tail))]
-    contain_pairs <- unique(cp[span >= rules_cfg$contain_cover,
-                               .(small = te_id(fifelse(q_small, qseqid, sseqid)),
-                                 big = te_id(fifelse(q_small, sseqid, qseqid)))])
+    ## strict: at contain_cover and contain_ident. near: lengths within red_len_diff (not a piece). A piece also
+    ## pairs at contain_piece_cover and contain_piece_ident.
+    cp[, `:=`(strict = pident >= rules_cfg$contain_ident & span >= rules_cfg$contain_cover,
+              near = pmin(lente.x, lente.y) > (1 - rules_cfg$red_len_diff) * pmax(lente.x, lente.y))]
+    cp <- cp[strict | (!near & pident >= rules_cfg$contain_piece_ident & span >= rules_cfg$contain_piece_cover)]
+    contain_pairs <- cp[, .(small = te_id(fifelse(q_small, qseqid, sseqid)),
+                            big = te_id(fifelse(q_small, sseqid, qseqid)), strict, near)]
     ## Redundant pairs (checked among the accepted elements at the end): one hit over red_cover of the shorter one
     ## at red_ident or more, lengths within red_len_diff
     red_pairs <- unique(te_data_mix[qseqid < sseqid & cover >= rules_cfg$red_cover & pident >= rules_cfg$red_ident &
@@ -3116,13 +3129,17 @@ stats_tes <- function(final, genomes, loop2) {
                        "send", "evalue", "bitscore"))
         th[, `:=`(lt = nchar(tl$seq)[match(qseqid, tl$name)], lq = tl$lente[match(qseqid, tl$name)],
                   ls = tes$lente[match(sseqid, tes$name)])]
-        th <- th[qseqid != sseqid & !is.na(ls) & ls > lq & pident >= rules_cfg$contain_ident &
-                   (qend - qstart + 1) / lt >= rules_cfg$contain_cover &
+        th <- th[qseqid != sseqid & !is.na(ls) & ls > lq &
                    !(qseqid %in% dups_list) & !(sseqid %in% dups_list)]
-        contain_pairs <- unique(rbind(contain_pairs, th[, .(small = te_id(qseqid),
-                                                            big = te_id(sseqid))]))
+        th[, `:=`(strict = pident >= rules_cfg$contain_ident & (qend - qstart + 1) / lt >= rules_cfg$contain_cover,
+                  near = lq > (1 - rules_cfg$red_len_diff) * ls)]
+        th <- th[strict | (!near & pident >= rules_cfg$contain_piece_ident &
+                             (qend - qstart + 1) / lt >= rules_cfg$contain_piece_cover)]
+        contain_pairs <- rbind(contain_pairs, th[, .(small = te_id(qseqid), big = te_id(sseqid), strict, near)])
       }
     }
+    # one row per pair: strict if any of its hits is
+    contain_pairs <- contain_pairs[, .(strict = any(strict), near = near[1]), by = .(small, big)]
     
     ### Find TIR elements that can be reclassified
     te_data_mix_tir <- te_data_mix[(qseqid %in% good_tir | sseqid %in% good_tir) &
@@ -3557,7 +3574,7 @@ stats_tes <- function(final, genomes, loop2) {
   few_copies <- gmax < opt$min_copies & !whole_known
   tes[few_copies, `:=`(pass = F, reason = "too few copies in every genome (-e)")]
   ## Contained elements: an element covered over most of its length, at high identity, by one hit of a longer
-  ## accepted LINE, LTR, PLE or RC element is redundant: it takes the container's class and is rejected ("contained
+  ## accepted element (rules_cfg$contain_classes) is redundant: it takes the container's class and is rejected ("contained
   ## in"), whether it was accepted or not ("no rule accepts it"); other reasons for rejection (Ns, copies, tandem)
   ## are kept, with the container's class. An Unknown at the homology step that is a 3' fragment of an accepted
   ## LINE or PLE (fragment_of: rules_cfg$anchor_cover at rules_cfg$anchor_ident, ending at its 3' end) counts as
@@ -3568,8 +3585,8 @@ stats_tes <- function(final, genomes, loop2) {
   if (exists("anch", inherits = FALSE) && nrow(anch) > 0) {
     fp <- anch[te_id(qseqid) %in% cls0[cls == "Unknown"]$wid &
                  gsub("/.*", "", te_class(sseqid)) %in% c("LINE", "PLE"),
-               .(small = te_id(qseqid), big = te_id(sseqid))]
-    contain_pairs <- unique(rbind(contain_pairs, fp))
+               .(small = te_id(qseqid), big = te_id(sseqid), strict = TRUE, near = FALSE)]
+    contain_pairs <- rbind(contain_pairs, fp)[, .(strict = any(strict), near = near[1]), by = .(small, big)]
   }
   ## An element with evidence of a class of its own that is not the container's is not a fragment of it but an
   ## insertion into it (or into the copies behind its consensus): its own high or low call of another top-level
@@ -3607,13 +3624,23 @@ stats_tes <- function(final, genomes, loop2) {
     lx(paste("Elements holding a nested insertion of another class:", if (nrow(np)) uniqueN(np$big) else 0))
   }
   if (nrow(contain_pairs) > 0) {
+    called <- !is.na(tes$hom_confidence) & tes$hom_confidence != "none"
     n_contained <- 0
     n_own <- 0
     for (b in tes$work_id[tes$pass & top_cls %in% rules_cfg$contain_classes]) {   # tes is sorted by length
       bi <- which(tes$work_id == b)
       if (!tes$pass[bi]) next
-      inside <- which(tes$work_id %in% contain_pairs[big == b]$small & is.na(tes$container) &
-                        (tes$pass | startsWith(tes$reason, "no rule accepts it")))
+      smalls <- which(tes$work_id %in% contain_pairs[big == b]$small)
+      if (!(top_cls[bi] %in% rules_cfg$contain_longest_classes)) {
+        # the longest is not the whole element for sure: pieces only, at no more loci, none with a call in one without
+        cpb <- contain_pairs[big == b]
+        smalls <- smalls[!cpb$near[match(tes$work_id[smalls], cpb$small)] &
+                           fifelse(is.na(tes$loci[smalls]), 0, tes$loci[smalls]) <=
+                             fifelse(is.na(tes$loci[bi]), 0, tes$loci[bi]) &
+                           (called[bi] | !called[smalls])]
+      }
+      inside <- smalls[is.na(tes$container[smalls]) &
+                         (tes$pass[smalls] | startsWith(tes$reason[smalls], "no rule accepts it"))]
       inside <- setdiff(inside, bi)
       own <- inside[own_class(inside, bi) | whole[inside]]
       if (length(own) > 0) {
@@ -3628,11 +3655,11 @@ stats_tes <- function(final, genomes, loop2) {
         n_contained <- n_contained + length(inside)
       }
       # rejected for another reason: the container's class, the reason kept
-      other <- which(tes$work_id %in% contain_pairs[big == b]$small & is.na(tes$container) & !tes$pass)
+      other <- smalls[is.na(tes$container[smalls]) & !tes$pass[smalls]]
       other <- setdiff(other, other[own_class(other, bi) | whole[other]])
       if (length(other) > 0) tes[other, `:=`(container = b, name = paste0(work_id, "#", te_class(tes$name[bi])))]
     }
-    lx(paste("Elements rejected as contained in a longer accepted LINE, LTR, PLE or RC element:", n_contained,
+    lx(paste("Elements rejected as contained in a longer accepted element:", n_contained,
              "; not contained, with a class of their own (nested):", n_own))
   }
   ## Redundant accepted elements: of each pair of accepted elements nearly identical over nearly all their length
