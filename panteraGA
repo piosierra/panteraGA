@@ -180,6 +180,8 @@ rules_cfg <- list(
                           #   loci than itself, and one without a homology call holds none with a call: in an
                           #   octopus a 3.8 kb Unknown at 23 loci with a SINE inside took 39 SINEs, among them
                           #   the 180 bp element at 397 loci
+  rep_domain_frac = 0.5,  # terminal direct repeats with more than this fraction of a protein domain inside one
+                          #   of them: rejected (two insertions and what lies between them)
   anchor_cover = 0.9,     # 3'-anchored relatives: min coverage of the shorter element,
   anchor_ident = 90,      #   min identity (%),
   anchor_end = 30,        #   max distance of the match from the container's 3' end
@@ -3573,6 +3575,26 @@ stats_tes <- function(final, genomes, loop2) {
     tes[, (tsd_ok & tsd_l > 0 & tsd_c >= rules_cfg$few_copies_tsd_conf) %in% TRUE]
   few_copies <- gmax < opt$min_copies & !whole_known
   tes[few_copies, `:=`(pass = F, reason = "too few copies in every genome (-e)")]
+  ## Terminal direct repeats that carry protein domains (more than rules_cfg$rep_domain_frac of a domain of the
+  ## classifier inside one of the two repeats): each "LTR" is itself an element, or part of one, and the consensus
+  ## spans two insertions with what lies between them. In 89 D. melanogaster genomes the two accepted elements with
+  ## this sign were mosaics of two curated families; none in 5 Danio rerio, 26 C. elegans or 2 Eledone cirrhosa genomes.
+  local({
+    f <- outf("hmm_classifier", "domains.tsv")
+    trep <- tes[, type %in% "LTR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap]
+    if (!file.exists(f) || !any(trep)) return(invisible())
+    d <- fread(f, sep = "\t", quote = "", na.strings = NULL)
+    d <- d[input_id %in% tes$work_id[trep], .(k = match(input_id, tes$work_id), start = as.integer(start),
+                                              end = as.integer(end))]
+    if (nrow(d) == 0) return(invisible())
+    L <- tes$lente[d$k]; r <- tes$length[d$k]; fl <- tes$flipped[d$k] %in% TRUE
+    d[, c("start", "end") := .(fifelse(fl, L - end + 1L, start), fifelse(fl, L - start + 1L, end))]  # strand of the element now
+    part <- rules_cfg$rep_domain_frac * (d$end - d$start + 1)
+    hit <- unique(d$k[(pmin(d$end, r) - d$start + 1 > part | d$end - pmax(d$start, L - r + 1) + 1 > part) %in% TRUE])
+    hit <- hit[tes$pass[hit] %in% TRUE]
+    lx(paste("Accepted elements rejected for protein domains inside their terminal direct repeats:", length(hit)))
+    if (length(hit) > 0) tes[hit, `:=`(pass = F, reason = "terminal repeats with protein domains")]
+  })
   ## Contained elements: an element covered over most of its length, at high identity, by one hit of a longer
   ## accepted element (rules_cfg$contain_classes) is redundant: it takes the container's class and is rejected ("contained
   ## in"), whether it was accepted or not ("no rule accepts it"); other reasons for rejection (Ns, copies, tandem)
