@@ -4,8 +4,8 @@
 # (<lib>-pantera-domains.tsv) and the copies (<lib>-pantera-copies.tsv).
 #
 # Each plot is the self-dotplot of the consensus as a triangle (the upper half turned 45 degrees: the base is the
-# sequence, direct repeats are horizontal lines and inverted repeats vertical ones), and under it, on the same
-# scale:
+# sequence, direct repeats are horizontal lines and inverted repeats vertical ones; the distance between the two
+# copies of a repeat is read on the left side of the triangle), and under it, on the same scale:
 #   * the terminal repeat found by panteraGA, as bars at both ends in the colour of its kind (LTR: direct, TIR:
 #     inverted), and the tails (polyA or a short tandem repeat at an end), in blue;
 #   * the ORFs, one lane per strand and frame, with their length above them and the protein domains of the
@@ -57,7 +57,7 @@ if (!suppressPackageStartupMessages(requireNamespace("ggplot2", quietly = TRUE))
 suppressPackageStartupMessages(library(ggplot2))
 
 ### Appearance
-DOT_SIZE_MM <- 1.2                 # smallest dot diameter, mm
+DOT_SIZE_MM <- 1.0                 # smallest dot diameter, mm
 COL_FWD     <- "#4F7A1A"           # direct repeats
 COL_RC      <- "#D63384"           # inverted repeats
 COL_ORF     <- "#E3E7EC"           # ORF arrows (the domains carry the colour)
@@ -70,6 +70,9 @@ COVER_BANDS <- 40                  #   at most this many shades (one per copy up
 COL_TAIL    <- "#1F6FEB"           # 3' or 5' tail (polyA or short tandem repeat)
 TERMINAL_GAP <- 8                  # a repeat within this many bp of both ends is terminal (rules_cfg$end_gap)
 PANEL_IN    <- 10                  # width of the sequence axis, inches
+AXIS_TICK_IN   <- 0.07             # distance axis along the left side of the triangle: tick length (inches),
+AXIS_TITLE_AT  <- 1.15             #   height of the middle of its title above the base
+AXIS_TITLE_OFF <- 0.85             #   and distance of the title from the side
 DPI         <- 300
 LANE_FRAC   <- 0.058               # height of one lane, fraction of the sequence length
 N_ENDS      <- 6
@@ -166,7 +169,7 @@ seq_stats <- function(s, kmers, k) {
     covered <- sum(cumsum(d)[seq_len(L)] > 0) / L
   }
   pct <- function(x) if (is.na(x)) "NA" else sprintf("%.1f%%", 100 * x)
-  list(list(label = "5' ... 3'", value = ends, mono = TRUE),
+  list(list(label = "5' ... 3' ends", value = ends, mono = TRUE),
        list(label = "GC content", value = pct(if (acgt) gc / acgt else NA)),
        list(label = sprintf("In internal repeats (%d-mers)", k), value = pct(covered)))
 }
@@ -221,7 +224,7 @@ plot_element <- function(name, s, st, dom, cov, fname) {
   hiY <- apex + pad
   u_per_in <- (hiX - loX) / PANEL_IN
   bp_mm    <- PANEL_IN * 25.4 / (hiX - loX)
-  dot_size <- min(max(DOT_SIZE_MM, bp_mm), 3)
+  dot_size <- min(max(DOT_SIZE_MM, bp_mm), 2)
 
   brksX <- nice_breaks(L)
   brksD <- nice_breaks(L - 1); brksD <- brksD[brksD > 0]
@@ -250,7 +253,16 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     (if (nrow(dots)) geom_point(data = dots, aes(x = x, y = y, colour = type), shape = 16, size = dot_size, stroke = 0,
                                  show.legend = TRUE)) +
     geom_polygon(data = tri, aes(x = x, y = y), fill = NA, colour = "grey40", linewidth = 0.6) +
-    corner(if (is.null(st)) list() else run_stats(st), loX + 0.15 * u_per_in, 0) +
+    # The distance axis runs along the left side of the triangle: a tick where each grid line meets it, its label
+    # beside the tick, and the title parallel to the side, beyond the labels
+    annotate("segment", x = 1 + brksD / 2 - AXIS_TICK_IN * u_per_in, xend = 1 + brksD / 2, y = brksD / 2,
+             yend = brksD / 2, colour = "grey40", linewidth = 0.4) +
+    annotate("text", x = 1 + brksD / 2 - (AXIS_TICK_IN + 0.05) * u_per_in, y = brksD / 2, hjust = 1, vjust = 0.5,
+             label = scales::comma(brksD), size = 13 / ggplot2::.pt, colour = "grey20") +
+    annotate("text", x = 1 + (AXIS_TITLE_AT - AXIS_TITLE_OFF / sqrt(2)) * u_per_in,
+             y = (AXIS_TITLE_AT + AXIS_TITLE_OFF / sqrt(2)) * u_per_in, angle = 45, hjust = 0.5, vjust = 0.5,
+             label = "Distance between copies (bp)", size = 13 / ggplot2::.pt, colour = "grey20") +
+    corner(if (is.null(st)) list() else run_stats(st), loX - 0.75 * u_per_in, 0) +
     corner(seq_stats(s, kmers, k), hiX, 1)
 
   # Terminal repeat (stats struct_type, struct_len, left_gap, right_gap), in the colour of direct (LTR) or inverted
@@ -353,7 +365,7 @@ plot_element <- function(name, s, st, dom, cov, fname) {
       annotate("rect", xmin = bands$xmin, xmax = bands$xmax, ymin = bands$ymin, ymax = bands$ymax, fill = bands$fill,
                colour = NA) +
       annotate("text", x = loX - pad, y = coverTop - cover_h / 2, hjust = 1, size = 3.9, colour = COL_INK,
-               label = paste0("copies\n(max ", mx, ")"), lineheight = 0.9)
+               label = paste0(nrow(cov), if (nrow(cov) == 1) " copy" else " copies"))
   }
 
   verdict <- if (is.null(st)) "" else paste0(if (isTRUE(as.logical(st$pass))) "accepted" else "rejected",
@@ -365,25 +377,24 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     (if (nrow(dots)) scale_colour_manual(values = c(fwd = COL_FWD, rc = COL_RC), drop = FALSE, name = "Repeats",
                                          labels = c(fwd = "direct", rc = "inverted"))) +
     scale_x_continuous(breaks = brksX, labels = scales::comma) +
-    scale_y_continuous(breaks = brksD / 2, labels = scales::comma(brksD)) +
+    scale_y_continuous(breaks = NULL) +
     coord_fixed(ratio = 1, xlim = c(loX, hiX), ylim = c(loY, hiY), expand = FALSE, clip = "off") +
     labs(title = wrap(name, 62),
          subtitle = wrap(paste0(scales::comma(L), " bp", if (nzchar(verdict)) paste0("  |  ", verdict) else "",
                                 "  |  k = ", k, "  |  ORFs > ", opt$min_orf, " aa (ATG to stop)", dom_note), 96),
-         x = "Position (bp)", y = "Distance between copies (bp)") +
+         x = "bp", y = NULL) +
     guides(colour = guide_legend(order = 1, override.aes = list(size = 4)), fill = guide_legend(order = 2, nrow = 1)) +
     theme_minimal(base_size = 15) +
     theme(plot.title = element_text(face = "bold", size = 17, colour = COL_INK),
           plot.subtitle = element_text(colour = COL_INK2, size = 13, margin = margin(b = 10)),
           plot.title.position = "plot",
           axis.title = element_text(size = 14, colour = "grey20"),
-          axis.title.y = element_text(hjust = (apex / 2 - loY) / (hiY - loY)),
           axis.text = element_text(size = 13, colour = "grey20"),
-          axis.ticks = element_line(colour = "grey40", linewidth = 0.4),
+          axis.ticks.x = element_line(colour = "grey40", linewidth = 0.4),
           panel.grid = element_blank(),
           legend.position = "bottom", legend.box = "horizontal", legend.text = element_text(size = 13),
           legend.title = element_text(size = 13, colour = COL_INK2),
-          plot.margin = margin(12, 16, 8, 46))
+          plot.margin = margin(12, 16, 8, 92))
   s_in <- PANEL_IN / (hiX - loX)
   ggsave(fname, plot = p, width = PANEL_IN + 1.9, height = (hiY - loY) * s_in + 2.5, units = "in", dpi = DPI,
          bg = "white", limitsize = FALSE)
