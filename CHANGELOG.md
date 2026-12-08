@@ -7,6 +7,9 @@
 - `-e` (min copies in at least one genome) applies again to elements with a high or low homology call, unless a structure rule accepted them and they have a TSD in at least half of the copies. With many genomes the exemption of every element with a call let through mosaics found once per genome.
 - An element with terminal repeats of its own at both ends is no longer rejected as contained in a longer element: the longer one lists it as nested. With many genomes, mosaics of a few loci were absorbing whole families.
 
+### Fixed
+- Contig names with `|` (ENA headers such as `ENA|OZ035823|OZ035823.1`) stopped the run at the first clustering: `Can't assign 2 names to a 5-column data.table`.
+
 ### Added
 - Stats columns `domain_order` (the protein domains along the element, with their strand) and `domain_flag` (`repeated`, `both_strands`): signs of a mosaic of elements. Information only; the plots show the flag.
 - `-S <folder>` runs the structure rules only, on the classified consensi of an earlier run made with `-d`, which now keeps what the rules need in `rules_replay/` (a few hundred kB to a few MB). No genomes are needed and it takes seconds to minutes; with the same code and options the library, stats, copies and domains files are identical to those of the run.

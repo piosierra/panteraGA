@@ -891,7 +891,9 @@ linclust <- function(sequences, threshold) {
   if (status != 0 || !file.exists(paste0(base, "_cluster.tsv"))) {
     stop("mmseqs easy-linclust failed (exit status ", status, ")")
   }
-  cl <- fread(paste0(base, "_cluster.tsv"), header = FALSE, col.names = c("rep", "member"))
+  # sep and quote are given: left to guess, fread split the lines at the "|" of contig names like
+  # ENA|OZ035823|OZ035823.1 (5 columns for 2)
+  cl <- fread(paste0(base, "_cluster.tsv"), header = FALSE, sep = "\t", quote = "", col.names = c("rep", "member"))
   data.table(name = paste0(">", cl$member), clus = match(cl$rep, unique(cl$rep)))
 }
 
@@ -1387,7 +1389,7 @@ rules_blast <- function(tag, query, db, extra = "") {
     hits <- fread(cmd = paste0("blastn -query ", shQuote(query), " -db ", shQuote(db), " -task blastn -num_threads ",
                                opt$threads, " -mt_mode 1", extra,
                                " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"),
-                  header = FALSE)
+                  header = FALSE, sep = "\t", quote = "")
   }
   if (opt$debug) {
     dir.create(rules_replay_dir(), showWarnings = FALSE)
