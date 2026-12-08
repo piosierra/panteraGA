@@ -111,7 +111,7 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 | `TSD_*` | Target site duplication ([below](#element-edges-tsds-and-partners)) |
 | `gen_count` | Genomes with at least one copy |
 | `struct_type` | Terminal structure found by the self-alignment: `LTR` (direct terminal repeats), `TIR` (inverted) or `palindrome` (an inverted repeat over more than 45% of the element, `rules_cfg$pal_frac`, with no short TIR at its ends: not a TIR); empty if none |
-| `struct_len` | Length of that terminal repeat (bp; 0 if none) |
+| `struct_len` | Length of that terminal repeat (bp; 0 if none). For a TIR, the whole inverted repeat: half the element when it is a palindrome (`self_structure`) |
 | `left_gap`, `right_gap` | Distance (bp) from the terminal repeat to the start and to the end of the element |
 | `polyA`, `tail3_motif`, `tail3_len`, `tail5_motif`, `tail5_len` | Tails ([below](#element-edges-tsds-and-partners)) |
 | `tr3_relatives` | Shorter elements of the run that match this one's 3' end (5'-truncated copies of a LINE) |
@@ -258,7 +258,7 @@ TSD and partner columns of the stats file:
 | `TSD_svfind_support` | Fraction of copies with that overlap |
 | `TSD_source` | What gave the TSD: `flanks` (flank caller, within the svfind range), `svfind` (median svfind TSD), `null` (flank caller against the cross-copy null), `none` |
 | `TSD_target_tandem` | Fraction of copies inserted into a short tandem repeat (both flanks repeat with a period up to 6 bp); from 0.5 the TSD is not used to reclassify |
-| `TSD_superfamily` | DNA elements only: superfamily suggested by the TSD alone (low confidence; the class is not changed): `DNA/TcMar` (TA; any TcMar-*), `DNA/PIF-Harbinger|DNA/PIF-ISL2EU` (AT, or 3 bp TWA), `DNA/hAT` (8 bp; any hAT-*), `DNA/PiggyBac|DNA/Kolobok` (TTAA); empty for other TSDs, for targets in short tandem repeats and for flagged motifs |
+| `TSD_superfamily` | DNA elements only: superfamily suggested by the TSD alone (low confidence; the class is not changed): `DNA/TcMar` (TA; any TcMar-* but Tc4), `DNA/PIF-Harbinger|DNA/PIF-ISL2EU` (AT), `DNA/PIF-Harbinger|DNA/PIF-ISL2EU|DNA/TcMar-Tc4` (3 bp TWA), `DNA/TcMar-Tc4` (other 3 bp TNA: Tc4 and Tc5), `DNA/hAT` (8 bp; any hAT-*), `DNA/PiggyBac|DNA/Kolobok` (TTAA); empty for other TSDs, for targets in short tandem repeats and for flagged motifs |
 | `TSD_flag` | `homopolymer` or `microsatellite` when the TSD motif is one (not a duplication; not used by the rules); empty otherwise |
 | `partner` | Element of the run whose termini this one shares |
 | `partner_type` | `NA_high` (non-autonomous, `-NA` class), `NA_low` (same, low termini identity), `solo_LTR`, `internal_deletion` |

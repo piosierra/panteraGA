@@ -12,6 +12,8 @@
 - Plots: the terminal repeat bars have the colour of their kind (LTR: direct repeats, TIR: inverted repeats), tails (polyA or a short tandem repeat at an end) are drawn in blue with their motif and length, and the copies track has one shade per copy (per group of copies over 40), so a few copies show as bands and many as a gradient. The HEL and REP domains of Helitrons have colours (yellow and ochre), and the GIY nuclease of Penelope elements is purple. A repeat that panteraGA found away from the ends (stats `left_gap`, `right_gap`) is labelled `direct` or `inverted`, `not terminal`, and no longer LTR or TIR.
 
 ### Fixed
+- TSDs of TcMar elements: TA is not the TSD of all of them. Tc4 and Tc5 (class `TcMar-Tc4`) duplicate a 3 bp TNA target; the TSD table now expects TNA for them, TA for the other named families, and either for an element with no family below TcMar. Before, a Tc4 element with its TNA TSD counted as ends and TSD in disagreement. `TSD_superfamily` lists `DNA/TcMar-Tc4` for 3 bp TNA TSDs.
+- `struct_len` of an element whose TIR was found by the terminal-TIR finder was at most 50 bp, the window the finder looks at. It is now the whole inverted repeat when the self-match shows one from both ends: a 1.6 kb Tc4 of C. elegans, a palindrome, has TIRs of 807 bp and not 50. The rules are not affected (the same elements are accepted for the same reasons in the four test runs); the plots draw the whole TIR.
 - Contig names with `|` (ENA headers such as `ENA|OZ035823|OZ035823.1`) stopped the run at the first clustering: `Can't assign 2 names to a 5-column data.table`.
 
 ### Added

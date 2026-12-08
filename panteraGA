@@ -2847,6 +2847,12 @@ tsd_fits_class <- function(cls, len, motif) {
     if (is.na(c1) || !startsWith(c1, "DNA/") || is.na(L)) return(NA)
     sf <- sub("^DNA/", "", c1)
     if (startsWith(sf, "hAT")) return(L == 8)
+    # TcMar: TA for most (Tc1, Mariner, Pogo, Tc2...), a 3 bp TNA for Tc4 and Tc5 (class TcMar-Tc4); either for an
+    # element with no family below TcMar. In 26 C. elegans genomes the 8 TcMar-Tc4 elements had a 3 bp TNA TSD in
+    # 83-100% of the copies, and every element of another named TcMar family with a TSD in most copies had TA
+    # there and in 89 D. melanogaster and 5 Danio rerio genomes (40 of 49).
+    if (startsWith(sf, "TcMar-Tc4")) return(L == 3 && fits_motif(m, "TNA"))
+    if (sf %in% c("TcMar", "TcMar-NA")) return((L == 2 && fits_motif(m, "TA")) || (L == 3 && fits_motif(m, "TNA")))
     if (startsWith(sf, "TcMar")) return(L == 2 && fits_motif(m, "TA"))
     if (startsWith(sf, "PIF")) return((L == 3 && fits_motif(m, "TWA")) || (L == 2 && fits_motif(m, "WW")))
     if (startsWith(sf, "PiggyBac") || startsWith(sf, "Kolobok")) return(L == 4 && fits_motif(m, "TTAA"))
@@ -2977,6 +2983,11 @@ stats_tes <- function(final, genomes, loop2) {
     te_data[, lgap := pmin(qstart, qend, sstart, send) - 1]
     te_data[, rgap := lente - pmax(qstart, qend, sstart, send)]
     
+    # Full length of an inverted repeat that starts at both ends, also when its two copies meet in the middle (a
+    # palindrome: one self-match from end to end, each half a TIR). For the stats (struct_len) of the elements whose
+    # TIR comes from the terminal-TIR finder below, which looks at the last 50 bp only.
+    tir_full <- te_data[((qend - qstart) * (send - sstart)) < 0 & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap,
+                        .(tir_full = max(pmin(length, (lente - lgap - rgap) %/% 2))), qseqid]
     te_data[, check := ((qend + qstart - lente) / 2) * ((send + sstart - lente) / 2) < 0]  ### Is each match at one side of the center?
     te_data <- te_data[check == T]
     te_data[, check_type := ((qend - qstart) * (send - sstart)) < 0]
@@ -3002,6 +3013,8 @@ stats_tes <- function(final, genomes, loop2) {
     
     tes <- merge(tes, te_data_rep, by.x = "name", by.y = "qseqid", all.x = T)
     tes <- merge(tes, te_data_inv, by.x = "name", by.y = "qseqid", all.x = T)
+    tes <- merge(tes, tir_full, by.x = "name", by.y = "qseqid", all.x = T)
+    tes[, tir_finder := FALSE]
     tes_count <- nrow(tes)
     
     
@@ -3193,7 +3206,7 @@ stats_tes <- function(final, genomes, loop2) {
       sig <- which(tir_res$tir_p <= rules_cfg$tir_max_p)
       if (length(sig) > 0) {
         tes[cand[sig], `:=`(type = "TIR", length = tir_res$tir_len[sig],
-                            lgap = tir_res$tir_lgap[sig], rgap = tir_res$tir_rgap[sig])]
+                            lgap = tir_res$tir_lgap[sig], rgap = tir_res$tir_rgap[sig], tir_finder = TRUE)]
       }
       lx(paste("Terminal TIRs detected:", length(sig), "of", length(cand), "elements checked"))
     }
@@ -3764,9 +3777,16 @@ stats_tes <- function(final, genomes, loop2) {
   tes[startsWith(te_class(name), "DNA") & tsd_ok,
       tsd_sf := fcase(tsd_l == 2 & tsd_m == "TA", "DNA/TcMar", tsd_l == 2 & tsd_m == "AT", "DNA/PIF-Harbinger|DNA/PIF-ISL2EU",
                       tsd_l == 3 & tsd_fits_class(rep("DNA/PIF-Harbinger", .N), tsd_l, tsd_m) %in% TRUE,
-                      "DNA/PIF-Harbinger|DNA/PIF-ISL2EU",
+                      "DNA/PIF-Harbinger|DNA/PIF-ISL2EU|DNA/TcMar-Tc4",
+                      tsd_l == 3 & tsd_fits_class(rep("DNA/TcMar-Tc4", .N), tsd_l, tsd_m) %in% TRUE, "DNA/TcMar-Tc4",
                       tsd_l == 8, "DNA/hAT", tsd_l == 4 & tsd_m == "TTAA", "DNA/PiggyBac|DNA/Kolobok",
                       default = "")]
+  # struct_len of a TIR found by the terminal-TIR finder (50 bp at most): the whole inverted repeat, when the
+  # self-BLAST has one from both ends. The rules above used the finder's (the termini compared with partners).
+  if ("tir_full" %in% names(tes)) {
+    tes[type %in% "TIR" & tir_finder %in% TRUE & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap &
+          !is.na(tir_full) & tir_full > length, length := as.numeric(tir_full)]
+  }
   stats_data <- tes[, c("name", "lente", "pass", "reason", names(hom_stats), "cluster", "loci", "tsd_l", "tsd_c", "tsd_m",
                         "tsd_p", "tsd_v", "tsd_f", "tsd_s", "tsd_t", "tsd_sf", "tsd_flag", "gencount", "type", "length",
                         "lgap", "rgap", "pa",
