@@ -120,6 +120,8 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 | `partner`, `partner_type`, `partner_ident` | Element whose termini this one shares ([below](#element-edges-tsds-and-partners)) |
 | `ends_match`, `ends_identity` | DNA element with a superfamily call whose ends (first and last 20 bp) are the closest to this one's, and their identity; `ends_match` only from 0.8 ([below](#element-edges-tsds-and-partners)) |
 | `nested` | Elements of another class inserted in this one: their own call, or DNA ends and TSD, and covered at 95% or more by one hit inside it ([below](#element-edges-tsds-and-partners)) |
+| `domain_order` | The protein domains from 5' to 3', each with its strand (`GAG+ AP+ RT+ RH+ INT+`); consecutive hits of one domain count once |
+| `domain_flag` | `repeated` when a domain comes back after another one (RT ... INT ... RT), `both_strands` when there are domains on both strands. An element has each of its domains once and in one direction, so either is a sign of a mosaic of elements (nested insertions, a segment spanning several elements) or of a tandem. Elements with genes on both strands by nature (Mavericks) are flagged too. Information only: no rule reads it; the plots show it in their subtitle |
 | `orf1`, `orf2`, `orf3` | The three longest ORFs (nt) |
 | `maxTR` | Longest internal direct self-match of the element (bp, at least 20): a LINE, or an element with terminal direct repeats and `maxTR` over 100, is rejected when `maxTR` is over 40% of its length ("mostly a repeat of itself", "mostly tandem repeat") |
 | `maxIR` | Longest internal inverted self-match (bp, at least 20) |

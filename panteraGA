@@ -2590,6 +2590,31 @@ write_domains <- function(tes) {
   }
   fwrite(d, outf(paste0(opt$lib_name, "-pantera-domains.tsv")), sep = "\t")
   lx(paste("Protein domains written for the plots:", nrow(d), "in", uniqueN(d$name), "elements"))
+  invisible(d)
+}
+
+# Order of the protein domains along each element (stats domain_order, domain_flag), from the table of
+# write_domains. domain_order: the domains from 5' to 3' with their strand, consecutive hits of one domain on one
+# strand counted once ("GAG+ AP+ RT+ RH+ INT+"). domain_flag: "repeated" when a domain comes back after another
+# one (RT ... INT ... RT), "both_strands" when there are domains on both strands. One element has each of its
+# domains once, in one direction: a repeat or the two strands are a sign of a mosaic of elements (nested
+# insertions, a segment spanning several elements) or of a tandem of the element. Information only: no rule reads
+# it. In 89 D. melanogaster genomes, 118 of 587 accepted elements had a flag: 110 were mosaics or pieces with other
+# sequence by the curated families, 3 full-length families (two of them tandems, one a domain split by a
+# frameshift and interleaved with the next one), and 41 of the 45 elements over 12 kb. Elements with genes on
+# both strands by nature (Mavericks: POLB+ INT- ATPase-) are flagged too. In four runs of two genomes, 9 of
+# 1,352 accepted elements had a flag, all in one of them.
+domain_order <- function(d, names) {
+  out <- data.table(name = names, domain_order = "", domain_flag = "")
+  if (nrow(d) == 0) return(out)
+  d <- d[order(match(name, names), as.integer(start), as.integer(end))]
+  d[, lab := paste0(domain, strand)]
+  once <- function(x) x[c(TRUE, x[-1] != x[-length(x)])]        # consecutive hits of one domain: once
+  per <- d[, .(domain_order = paste(once(lab), collapse = " "),
+               domain_flag = paste(c(if (anyDuplicated(once(domain)) > 0) "repeated",
+                                     if (uniqueN(strand) > 1) "both_strands"), collapse = ",")), by = name]
+  out[per, on = "name", `:=`(domain_order = i.domain_order, domain_flag = i.domain_flag)]
+  out
 }
 
 # Loop 2: one clustering of the loop-1 candidates, then one alignment and consensus per cluster. Returns the
@@ -3662,7 +3687,9 @@ stats_tes <- function(final, genomes, loop2) {
     }
   }
   write_copies(tes, loop2, dup_map, genomes)
-  write_domains(tes)
+  dord <- domain_order(write_domains(tes), tes$name)
+  tes[, `:=`(domain_order = dord$domain_order, domain_flag = dord$domain_flag)]
+  lx(paste("Elements with a repeated domain or domains on both strands (stats domain_flag):", sum(nzchar(tes$domain_flag))))
   tes[, name := paste0(">", name)]
   
   if ("by_call" %in% names(tes)) {
@@ -3695,6 +3722,7 @@ stats_tes <- function(final, genomes, loop2) {
                         "tail3_motif", "tail3_len",
                         "tail5_motif", "tail5_len", "tr3_relatives", "fragment_of", "orientation",
                         "partner", "partner_type", "partner_ident", "ends_match", "ends_ident", "nested",
+                        "domain_order", "domain_flag",
                         "orf1", "orf2", "orf3", "maxRep", "maxInv", "self_structure", "Ns"), with = FALSE]
   ### Last fixes
   stats_data[(tsd_m == "" | is.na(tsd_m)) & tsd_s != "svfind", tsd_c := 0]   # svfind TSDs can lack a motif
@@ -3706,7 +3734,7 @@ stats_tes <- function(final, genomes, loop2) {
                             "struct_type", "struct_len", "left_gap",
                             "right_gap", "polyA", "tail3_motif", "tail3_len", "tail5_motif", "tail5_len",
                             "tr3_relatives", "fragment_of", "orientation", "partner", "partner_type", "partner_ident",
-                            "ends_match", "ends_identity", "nested",
+                            "ends_match", "ends_identity", "nested", "domain_order", "domain_flag",
                             "orf1", "orf2", "orf3", "maxTR", "maxIR", "self_structure", "Ns")
   
   stats_data <- cbind(stats_data, gtab)

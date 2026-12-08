@@ -318,6 +318,9 @@ plot_element <- function(name, s, st, dom, cov, fname) {
 
   verdict <- if (is.null(st)) "" else paste0(if (isTRUE(as.logical(st$pass))) "accepted" else "rejected",
                                              if ("reason" %in% names(st)) paste0(": ", st$reason) else "")
+  # stats domain_flag: a domain that comes back after another one, or domains on both strands (a mosaic?)
+  dflag <- if (!is.null(st) && "domain_flag" %in% names(st) && !is.na(st$domain_flag)) st$domain_flag else ""
+  dom_note <- if (nzchar(dflag)) paste0("  |  domains: ", gsub("_", " ", gsub(",", ", ", dflag)), " (mosaic?)") else ""
   p <- p +
     (if (nrow(dots)) scale_colour_manual(values = c(fwd = COL_FWD, rc = COL_RC), drop = FALSE, name = "Repeats",
                                          labels = c(fwd = "direct", rc = "inverted"))) +
@@ -326,7 +329,7 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     coord_fixed(ratio = 1, xlim = c(loX, hiX), ylim = c(loY, hiY), expand = FALSE, clip = "off") +
     labs(title = wrap(name, 62),
          subtitle = wrap(paste0(scales::comma(L), " bp", if (nzchar(verdict)) paste0("  |  ", verdict) else "",
-                                "  |  k = ", k, "  |  ORFs > ", opt$min_orf, " aa (ATG to stop)"), 96),
+                                "  |  k = ", k, "  |  ORFs > ", opt$min_orf, " aa (ATG to stop)", dom_note), 96),
          x = "Position (bp)", y = "Distance between copies (bp)") +
     guides(colour = guide_legend(order = 1, override.aes = list(size = 4)), fill = guide_legend(order = 2, nrow = 1)) +
     theme_minimal(base_size = 15) +

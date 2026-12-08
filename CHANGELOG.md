@@ -8,6 +8,7 @@
 - An element with terminal repeats of its own at both ends is no longer rejected as contained in a longer element: the longer one lists it as nested. With many genomes, mosaics of a few loci were absorbing whole families.
 
 ### Added
+- Stats columns `domain_order` (the protein domains along the element, with their strand) and `domain_flag` (`repeated`, `both_strands`): signs of a mosaic of elements. Information only; the plots show the flag.
 - `-S <folder>` runs the structure rules only, on the classified consensi of an earlier run made with `-d`, which now keeps what the rules need in `rules_replay/` (a few hundred kB to a few MB). No genomes are needed and it takes seconds to minutes; with the same code and options the library, stats, copies and domains files are identical to those of the run.
 - `docs/rules.md`: the structure rules in the order they run, with the reason each writes, its thresholds and the observation behind it.
 - An error that stops a run is logged with the call that failed and the chain of functions that led to it, not only R's message.
