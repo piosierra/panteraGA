@@ -68,14 +68,16 @@ COL_INK2    <- "#666666"           # secondary text
 COL_COVER   <- c("#D9DEE5", "#2F3B4A") # copies track: from the first copy over a position to the last one
 COVER_BANDS <- 40                  #   at most this many shades (one per copy up to that many copies)
 COL_TAIL    <- "#1F6FEB"           # 3' or 5' tail (polyA or short tandem repeat)
+TERMINAL_GAP <- 8                  # a repeat within this many bp of both ends is terminal (rules_cfg$end_gap)
 PANEL_IN    <- 10                  # width of the sequence axis, inches
 DPI         <- 300
 LANE_FRAC   <- 0.058               # height of one lane, fraction of the sequence length
 N_ENDS      <- 6
-# Domain colours: a fixed colour per domain, in this order (eight hues told apart with the common colour vision
+# Domain colours: a fixed colour per domain, in this order (the first eight hues told apart with the common colour vision
 # deficiencies; checked with the dataviz palette validator). Any other domain is grey; all are named on the plot.
 DOMAIN_COLS <- c(GAG = "#257de0", AP = "#f47230", RT = "#00b894", RH = "#f2a600", INT = "#ee7fac",
-                 ENV = "#008a17", ENDO = "#6a4ce2", TPase = "#ec4647")
+                 ENV = "#008a17", ENDO = "#6a4ce2", TPase = "#ec4647",
+                 HEL = "#e3c800", REP = "#a07d00")   # Helitrons: yellow and ochre (no RH, amber, in them)
 COL_DOMAIN_OTHER <- "#8a8a8a"
 # Ink of the name written on each colour: white on the dark ones (relative luminance, WCAG, under 0.3: blue,
 # green, violet, red and the grey of the other domains), the text ink on the light ones
@@ -261,7 +263,10 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     p <- p +
       annotate("rect", xmin = bars$x0, xmax = bars$x1, ymin = -0.72 * struct_h, ymax = -0.36 * struct_h,
                fill = if (st$struct_type == "LTR") COL_FWD else COL_RC, colour = NA)
-    strip_lab <- paste0(st$struct_type, " ", st$struct_len, " bp")
+    # LTR or TIR when it is at the ends; a repeat further in (stats left_gap, right_gap) is not a terminal repeat
+    terminal <- lg <= TERMINAL_GAP && rg <= TERMINAL_GAP
+    strip_lab <- paste0(if (terminal) st$struct_type else if (st$struct_type == "LTR") "direct" else "inverted",
+                        " ", st$struct_len, " bp", if (!terminal) "\n(not terminal)" else "")
   }
   tail_len <- function(col) if (!is.null(st) && col %in% names(st) && !is.na(st[[col]])) as.numeric(st[[col]]) else 0
   tail_motif <- function(col) if (!is.null(st) && col %in% names(st) && !is.na(st[[col]]) && nzchar(st[[col]])) st[[col]] else ""
@@ -278,7 +283,8 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     strip_lab <- c(strip_lab, one(t5, tail_motif("tail5_motif"), "5'"), one(t3, tail_motif("tail3_motif"), "3'"))
   }
   if (length(strip_lab)) {
-    p <- p + annotate("text", x = loX - pad, y = -0.54 * struct_h, hjust = 1, size = if (length(strip_lab) > 1) 3.3 else 3.9,
+    p <- p + annotate("text", x = loX - pad, y = -0.54 * struct_h, hjust = 1,
+                      size = if (length(strip_lab) > 1 || any(grepl("\n", strip_lab, fixed = TRUE))) 3.3 else 3.9,
                       colour = COL_INK, label = paste(strip_lab, collapse = "\n"), lineheight = 0.85)
   }
 
