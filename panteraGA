@@ -171,8 +171,12 @@ rules_cfg <- list(
   contain_cover = 0.98,   # contained elements: min fraction of their length matched
   contain_ident = 98,     #   by one hit of a longer accepted element, at min identity (%),
   contain_classes = c("LINE", "LTR", "PLE", "RC", "SINE", "Unknown"),  # of these classes (not DNA): rejected
+  # Identity of a piece, 95 and not 90: at 90% the subfamilies of a genome that has many close ones are merged. In two Mus musculus
+  # genomes 90% contained full L1 elements of older subfamilies (6 kb, one at 87 loci) in a longer, younger L1, and
+  # B2_Mm2 in a longer SINE: 6 curated Dfam entries were no longer matched at 95% over 95% of their length. At 95%
+  # five of the 6 are matched again, and 183 elements (B1 and B2 variants mostly) are still contained.
   contain_piece_cover = 0.98, # a piece (shorter than its container by more than red_len_diff): min fraction
-  contain_piece_ident = 90,   #   matched and min identity (%). Lengths within red_len_diff are two versions of
+  contain_piece_ident = 95,   #   matched and min identity (%). Lengths within red_len_diff are two versions of
                           #   one element, left to contain_cover and contain_ident (and to "redundant with")
   contain_longest_classes = c("LINE", "LTR", "PLE", "RC"), # containers that are the whole element whatever the
                           #   support of the piece (5' truncated copies outnumber the whole LINE). A container of
