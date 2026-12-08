@@ -3261,8 +3261,12 @@ stats_tes <- function(final, genomes, loop2) {
     # LTR rule nor the evidence of the ends asked of a call alone (a TSD) can accept them; and the classifier's
     # choice between the two is not reliable (in 5 Danio rerio genomes a full-length DIRS-9B of Dfam, 7,231 bp at
     # 6 loci with an ORF of 3.3 kb, was called Ngaro and rejected for lack of a TSD).
-    tes[is_class(name, "LTR/Ngaro") & !endsWith(te_class(name), "-NA") & (orf1 > rules_cfg$dirs_min_orf) &
-          (lente < rules_cfg$dirs_max_len), `:=`(pass = T, reason = "Ngaro: long ORF")]
+    # ... and Viper, the third family of that order (the classifier has no Viper model yet: it names Viper and TATE
+    # only as alternatives of a lone RT, so this applies once a class LTR/Viper can be called)
+    for (yr in c("Ngaro", "Viper")) {
+      tes[is_class(name, paste0("LTR/", yr)) & !endsWith(te_class(name), "-NA") & (orf1 > rules_cfg$dirs_min_orf) &
+            (lente < rules_cfg$dirs_max_len), `:=`(pass = T, reason = paste0(yr, ": long ORF"))]
+    }
     tes[grepl("Crypton", te_class(name), fixed = TRUE), `:=`(pass = T, reason = "Crypton")]
     # PLE: a tail or terminal direct repeats (pseudo-LTRs) confirm the call; 3'-truncated relatives too, but only
     # when no PLE with a high or low protein call covers the element over sim_cover (sim_ident, sim_min_len):

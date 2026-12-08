@@ -51,7 +51,7 @@ Every element starts as rejected with the reason `no rule accepts it`.
 |---|---|---|---|
 | `LINE: long ORF, with a tail or no terminal repeat` | LINE | Longest ORF above `line_min_orf`, and a 3' tail, or no terminal repeat, or a self-match away from both ends, or 3'-anchored relatives | `line_min_orf`, `line_inner_gap` |
 | `DIRS: long ORF` | class with DIRS | Longest ORF above `dirs_min_orf` and length below `dirs_max_len` | `dirs_min_orf`, `dirs_max_len` |
-| `Ngaro: long ORF` | LTR/Ngaro | The same: Ngaro elements, like DIRS, make no TSD and have no plain LTRs | `dirs_min_orf`, `dirs_max_len` |
+| `Ngaro: long ORF`, `Viper: long ORF` | LTR/Ngaro, LTR/Viper | The same: like DIRS, tyrosine-recombinase elements that make no TSD and have no plain LTRs. (The classifier has no Viper model yet, so no element is called LTR/Viper today) | `dirs_min_orf`, `dirs_max_len` |
 | `Crypton` | class with Crypton | None: any Crypton call | |
 | `PLE: tail or terminal repeats` | PLE | A 3' tail, or direct repeats at the ends longer than `ltr_min_len`, or 3'-anchored relatives when no PLE with a protein call covers the element | `ltr_min_len`, `sim_cover`, `sim_ident`, `sim_min_len` |
 | `SINE: short` | SINE | Shorter than `sine_max_len` | `sine_max_len` |
