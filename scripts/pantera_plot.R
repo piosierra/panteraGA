@@ -6,10 +6,12 @@
 # Each plot is the self-dotplot of the consensus as a triangle (the upper half turned 45 degrees: the base is the
 # sequence, direct repeats are horizontal lines and inverted repeats vertical ones), and under it, on the same
 # scale:
-#   * the terminal repeat found by panteraGA (LTR or TIR), as bars at both ends;
+#   * the terminal repeat found by panteraGA, as bars at both ends in the colour of its kind (LTR: direct, TIR:
+#     inverted), and the tails (polyA or a short tandem repeat at an end), in blue;
 #   * the ORFs, one lane per strand and frame, with their length above them and the protein domains of the
 #     classifier, named, drawn inside them;
-#   * the number of copies of the element's own alignment that cover each position.
+#   * the number of copies of the element's own alignment that cover each position, one shade per copy (or per
+#     group of copies, over 40): a few copies show as a few bands, many as a gradient.
 # Beside the triangle: the TSD (motif, length, confidence, p-value), copies and loci, the ends of the sequence,
 # GC content and the fraction of the sequence in internal repeats.
 #
@@ -63,8 +65,9 @@ COL_ORF_LN  <- "#8B95A1"
 COL_TRACK   <- "grey96"            # lane background
 COL_INK     <- "#191919"           # text
 COL_INK2    <- "#666666"           # secondary text
-COL_COVER   <- "#9AA7B5"           # copies track
-COL_STRUCT  <- "#444444"           # terminal repeat bars
+COL_COVER   <- c("#D9DEE5", "#2F3B4A") # copies track: from the first copy over a position to the last one
+COVER_BANDS <- 40                  #   at most this many shades (one per copy up to that many copies)
+COL_TAIL    <- "#1F6FEB"           # 3' or 5' tail (polyA or short tandem repeat)
 PANEL_IN    <- 10                  # width of the sequence axis, inches
 DPI         <- 300
 LANE_FRAC   <- 0.058               # height of one lane, fraction of the sequence length
@@ -247,7 +250,9 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     corner(if (is.null(st)) list() else run_stats(st), loX + 0.15 * u_per_in, 0) +
     corner(seq_stats(s, kmers, k), hiX, 1)
 
-  # Terminal repeat (stats struct_type, struct_len, left_gap, right_gap)
+  # Terminal repeat (stats struct_type, struct_len, left_gap, right_gap), in the colour of direct (LTR) or inverted
+  # (TIR) repeats, and tails (stats tail5_len, tail3_len and their motifs), in the same strip under the base
+  strip_lab <- character()
   if (!is.null(st) && all(c("struct_type", "struct_len") %in% names(st)) && st$struct_type %in% c("LTR", "TIR") &&
       !is.na(st$struct_len) && st$struct_len > 0) {
     lg <- if (is.na(st$left_gap)) 0 else st$left_gap
@@ -255,9 +260,26 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     bars <- data.table(x0 = c(lg + 1, L - rg - st$struct_len + 1), x1 = c(lg + st$struct_len, L - rg))
     p <- p +
       annotate("rect", xmin = bars$x0, xmax = bars$x1, ymin = -0.72 * struct_h, ymax = -0.36 * struct_h,
-               fill = COL_STRUCT, colour = NA) +
-      annotate("text", x = loX - pad, y = -0.54 * struct_h, hjust = 1, size = 3.9, colour = COL_INK,
-               label = paste0(st$struct_type, " ", st$struct_len, " bp"))
+               fill = if (st$struct_type == "LTR") COL_FWD else COL_RC, colour = NA)
+    strip_lab <- paste0(st$struct_type, " ", st$struct_len, " bp")
+  }
+  tail_len <- function(col) if (!is.null(st) && col %in% names(st) && !is.na(st[[col]])) as.numeric(st[[col]]) else 0
+  tail_motif <- function(col) if (!is.null(st) && col %in% names(st) && !is.na(st[[col]]) && nzchar(st[[col]])) st[[col]] else ""
+  t5 <- tail_len("tail5_len"); t3 <- tail_len("tail3_len")
+  if (t5 > 0 || t3 > 0) {
+    tl <- rbind(if (t5 > 0) data.table(x0 = 1, x1 = t5), if (t3 > 0) data.table(x0 = L - t3 + 1, x1 = L))
+    tl[, x1 := pmax(x1, x0 + 0.004 * L)]             # visible when a few bp long
+    tl[x1 > L, `:=`(x0 = x0 - (x1 - L), x1 = L)]
+    # above the terminal repeat bars when there are both, at their height otherwise
+    ty <- if (length(strip_lab)) c(-0.30, -0.06) else c(-0.72, -0.36)
+    p <- p + annotate("rect", xmin = tl$x0, xmax = tl$x1, ymin = ty[1] * struct_h, ymax = ty[2] * struct_h,
+                      fill = COL_TAIL, colour = NA)
+    one <- function(len, motif, end) if (len > 0) paste0(end, " tail ", if (nzchar(motif)) paste0("(", motif, ")n ") else "", len, " bp")
+    strip_lab <- c(strip_lab, one(t5, tail_motif("tail5_motif"), "5'"), one(t3, tail_motif("tail3_motif"), "3'"))
+  }
+  if (length(strip_lab)) {
+    p <- p + annotate("text", x = loX - pad, y = -0.54 * struct_h, hjust = 1, size = if (length(strip_lab) > 1) 3.3 else 3.9,
+                      colour = COL_INK, label = paste(strip_lab, collapse = "\n"), lineheight = 0.85)
   }
 
   # ORF lanes: each lane has the ORF lengths in its upper part and the ORF arrows, with the named domains in
@@ -307,11 +329,22 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     xe <- cumsum(r$lengths); xs <- xe - r$lengths + 1
     mx <- max(depth, 1)
     y_of <- function(v) coverTop - cover_h + 0.9 * cover_h * v / mx
-    step <- data.table(x = c(1, as.vector(rbind(xs, xe)), L), y = c(y_of(0), as.vector(rbind(y_of(r$values), y_of(r$values))), y_of(0)))
+    # One band per copy (per group of copies over COVER_BANDS), from light to dark: the positions covered by at
+    # least b copies, between the heights of b - 1 and b copies
+    nb <- min(mx, COVER_BANDS)
+    cuts <- round(seq(0, mx, length.out = nb + 1))
+    shade <- grDevices::colorRampPalette(COL_COVER)(max(nb, 2))
+    bands <- rbindlist(lapply(seq_len(nb), function(b) {
+      i <- r$values > cuts[b]
+      if (!any(i)) return(NULL)
+      data.table(xmin = xs[i] - 0.5, xmax = xe[i] + 0.5, ymin = y_of(cuts[b]), ymax = y_of(pmin(r$values[i], cuts[b + 1])),
+                 fill = shade[if (nb == 1) 2 else b])
+    }))
     p <- p +
       annotate("rect", xmin = loX, xmax = hiX, ymin = coverTop - cover_h, ymax = coverTop, fill = COL_TRACK,
                colour = "white", linewidth = 0.6) +
-      geom_polygon(data = step, aes(x = x, y = y), fill = COL_COVER, colour = NA) +
+      annotate("rect", xmin = bands$xmin, xmax = bands$xmax, ymin = bands$ymin, ymax = bands$ymax, fill = bands$fill,
+               colour = NA) +
       annotate("text", x = loX - pad, y = coverTop - cover_h / 2, hjust = 1, size = 3.9, colour = COL_INK,
                label = paste0("copies\n(max ", mx, ")"), lineheight = 0.9)
   }

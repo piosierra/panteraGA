@@ -7,6 +7,8 @@
 - `-e` (min copies in at least one genome) applies again to elements with a high or low homology call, unless a structure rule accepted them and they have a TSD in at least half of the copies. With many genomes the exemption of every element with a call let through mosaics found once per genome.
 - An element with terminal repeats of its own at both ends is no longer rejected as contained in a longer element: the longer one lists it as nested. With many genomes, mosaics of a few loci were absorbing whole families.
 
+- Plots: the terminal repeat bars have the colour of their kind (LTR: direct repeats, TIR: inverted repeats), tails (polyA or a short tandem repeat at an end) are drawn in blue with their motif and length, and the copies track has one shade per copy (per group of copies over 40), so a few copies show as bands and many as a gradient.
+
 ### Fixed
 - Contig names with `|` (ENA headers such as `ENA|OZ035823|OZ035823.1`) stopped the run at the first clustering: `Can't assign 2 names to a 5-column data.table`.
 
