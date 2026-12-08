@@ -38,6 +38,8 @@ hmm_cfg <- list(
                            #   shorter (+ 1 bp) is dropped (one protein per locus)
   orf_in_mp = 0.5,         # ORFs: dropped when this fraction or more lies in a kept miniprot locus (same strand)
   hmm_z = 69302L,          # hmmsearch -Z and --domZ (fixed: scores do not depend on the input size)
+  domain_gap = 100L,       # domains.tsv: a domain is split where its coding bases are further apart than this (bp)
+  domain_piece = 30L,      #   and its pieces shorter than this (bp) are left out, but for the longest
   dom_min_cov = 0.2,       # protein rule: a domain hit counts if it covers at least this fraction of its model
   dom_exempt = 50,         #   or scores at least this many bits
   lin_margin = 20,         # sub label: min lead over the next sub label (bits)
@@ -1056,6 +1058,9 @@ hc_chunk <- function(ch, outdir, lib) {
 # few bases off). Columns: id, input_id, protein (prot_id), product ("orf" or "miniprot:<reference>"), strand,
 # domain (GAG, RT, INT...), label and model (the model's label and full name), score and evalue (of the domain),
 # hmm_cover (fraction of the model aligned), start, end (on the sequence, start < end), aa_start, aa_end.
+# A domain whose coding bases are split by a gap of more than hmm_cfg$domain_gap bp (an intron of a miniprot
+# alignment) has one row per piece of hmm_cfg$domain_piece bp or more, with the score, hmm_cover, aa_start and
+# aa_end of the whole domain.
 hc_domains <- function(outdir, chunks, ids) {
   cols <- c("id", "input_id", "protein", "product", "strand", "domain", "label", "model", "score", "evalue",
             "hmm_cover", "start", "end", "aa_start", "aa_end")
@@ -1095,12 +1100,21 @@ hc_domains <- function(outdir, chunks, ids) {
       nt <- unlist(mapply(seq, a, b, SIMPLIFY = FALSE))    # coding bases, ascending
       if (mi) nt <- rev(nt)                                # in the order they are translated
       i <- pmin(length(nt), c(3L * (a1 - 1L) + 1L, 3L * a2))
-      range(nt[i])
-    }, loc, minus, d$aa_start, d$aa_end)
+      nt <- sort(nt[i[1]:i[2]])                            # the coding bases of the domain
+      # a domain over an intron of a miniprot alignment is reported as its pieces, not as one block over the
+      # intron (a partial INT of 0.9 kb was drawn over 3.8 kb of a Gypsy consensus); small gaps (frameshifts) are kept
+      cutp <- which(diff(nt) > hmm_cfg$domain_gap)
+      p1 <- nt[c(1L, cutp + 1L)]; p2 <- nt[c(cutp, length(nt))]
+      ok <- p2 - p1 + 1L >= hmm_cfg$domain_piece | seq_along(p1) == which.max(p2 - p1)   # no pieces of a few bases
+      list(p1[ok], p2[ok])
+    }, loc, minus, d$aa_start, d$aa_end, SIMPLIFY = FALSE)
     mf <- stringi::stri_split_fixed(d$model, ":")
     d[, `:=`(id = pr$entry[k], product = pr$product[k], strand = fifelse(minus, "-", "+"),
              label = vapply(mf, `[`, "", 1), domain = vapply(mf, function(x) if (length(x) > 1) x[2] else "", ""),
-             hmm_cover = round((h2 - h1 + 1) / qlen, 2), start = span[1, ], end = span[2, ])]
+             hmm_cover = round((h2 - h1 + 1) / qlen, 2))]
+    np <- lengths(lapply(span, `[[`, 1))                   # one row per piece
+    d <- d[rep(seq_len(.N), np)]
+    d[, `:=`(start = unlist(lapply(span, `[[`, 1)), end = unlist(lapply(span, `[[`, 2)))]
     d
   }
   d <- rbindlist(lapply(chunks, one))
