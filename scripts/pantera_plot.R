@@ -77,7 +77,8 @@ N_ENDS      <- 6
 # deficiencies; checked with the dataviz palette validator). Any other domain is grey; all are named on the plot.
 DOMAIN_COLS <- c(GAG = "#257de0", AP = "#f47230", RT = "#00b894", RH = "#f2a600", INT = "#ee7fac",
                  ENV = "#008a17", ENDO = "#6a4ce2", TPase = "#ec4647",
-                 HEL = "#e3c800", REP = "#a07d00")   # Helitrons: yellow and ochre (no RH, amber, in them)
+                 HEL = "#e3c800", REP = "#a07d00",   # Helitrons: yellow and ochre (no RH, amber, in them)
+                 GIY = "#a23bbf")                    # Penelope nuclease: purple (redder than the violet of ENDO)
 COL_DOMAIN_OTHER <- "#8a8a8a"
 # Ink of the name written on each colour: white on the dark ones (relative luminance, WCAG, under 0.3: blue,
 # green, violet, red and the grey of the other domains), the text ink on the light ones
