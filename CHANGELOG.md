@@ -18,6 +18,7 @@
 - Contig names with `|` (ENA headers such as `ENA|OZ035823|OZ035823.1`) stopped the run at the first clustering: `Can't assign 2 names to a 5-column data.table`.
 
 ### Added
+- `-B/--both_sides` (experimental, off by default; three or more genomes): the insertions of each genome are read from its alignments with both neighbours in the ring. By default each genome is read once, against the next genome, so an insertion that only the previous genome lacks is not seen. Segments of the second reading that overlap one of the first (same genome, same contig) are dropped, so the run has the segments of a default run plus the new ones; with `-d` the reading of each segment is in `segments_sides.tsv`. In four Drosophila species: 16,875 to 29,113 segments, 130 to 140 accepted elements, 70 to 72 curated families full-length (5 gained, 3 lost).
 - Stats columns `domain_order` (the protein domains along the element, with their strand) and `domain_flag` (`repeated`, `both_strands`): signs of a mosaic of elements. Information only; the plots show the flag.
 - `-S <folder>` runs the structure rules only, on the classified consensi of an earlier run made with `-d`, which now keeps what the rules need in `rules_replay/` (a few hundred kB to a few MB). No genomes are needed and it takes seconds to minutes; with the same code and options the library, stats, copies and domains files are identical to those of the run.
 - `docs/rules.md`: the structure rules in the order they run, with the reason each writes, its thresholds and the observation behind it.

@@ -312,6 +312,7 @@ read_pars <- function() {
       "no_tandem_mask", "N", 0, "logical",   "Do not mask tandem arrays before aligning (masking is the default; faster with satellite-rich genomes)",
       "tandem_min_len", "w", 1, "integer",   "Min length of the tandem arrays masked, in bp; 0 masks them all [1000]",
       "keep_alignments","k", 0, "logical",   "Keep the FastGA alignments (.1aln)",
+      "both_sides",     "B", 0, "logical",   "Three or more genomes: read the insertions of each genome from its alignments with the next and with the previous genome of the ring (experimental; default: with the next one only)",
       "annotate",       "A", 0, "logical",   "Write annotations/: a BED file per genome with the polymorphic copies of each accepted element",
       "plots",          "P", 0, "logical",   "Draw a plot of each accepted element at the end of the run (plots/; scripts/pantera_plot.R can also be run later)",
       "replay",         "R", 1, "character", "Start at loop 2 with the clusters of an earlier run made with -d (its output folder): reproducible tests of everything after the clustering",
@@ -474,6 +475,7 @@ read_pars <- function() {
   opt$annotate <- !is.null(opt$annotate)
   opt$plots <- !is.null(opt$plots)
 
+  opt$both_sides <- !is.null(opt$both_sides)
   if (is.null(opt$debug)) {
     opt$debug <- FALSE
   }
@@ -536,10 +538,19 @@ parseONEview <- function(genomes) {
   # gives the insertions of both (svfind -a: in genome 1, -b: in genome 2); in a ring of three or more, -a of each
   # alignment, so no insertion is read twice. On 15 genome pairs, one alignment gave 4% more genome-2 segments than
   # the 2 vs 1 alignment and the same library (98% of accepted elements found again; differences at 3 loci).
-  jobs <- if (n == 2) data.table(aln = c(1L, 1L), side = c("a", "b"), g = c(1L, 2L)) else
+  # With -B (three or more genomes) both outputs of every alignment are read: -a of alignment i are the insertions
+  # of genome i against the next one, -b those of the next genome against genome i. Each genome is then read twice,
+  # against its two neighbours, and an insertion absent from both is found twice: of the second reading (against
+  # the previous genome) only the segments that overlap none of the first are kept (below), so the segments are
+  # those of a run without -B plus the insertions that only the previous genome lacks.
+  both <- n > 2 && isTRUE(opt$both_sides)
+  jobs <- if (n == 2) data.table(aln = c(1L, 1L), side = c("a", "b"), g = c(1L, 2L)) else if (both)
+    data.table(aln = rep(seq_len(n), each = 2), side = rep(c("a", "b"), n),
+               g = as.integer(rbind(seq_len(n), c(seq_len(n)[-1], 1L)))) else
     data.table(aln = seq_len(n), side = "a", g = seq_len(n))
-  lx(paste("Processing", length(unique(jobs$aln)), if (n == 2) "alignment (insertions in both genomes)" else "alignments"))
-  ovret <- data.table(name = character(), seq = character(), lx = numeric(), rx = numeric(), ov = numeric())
+  lx(paste("Processing", length(unique(jobs$aln)), if (n == 2 || both) "alignments (insertions in both genomes of each)" else "alignments"))
+  ovret <- data.table(name = character(), seq = character(), lx = numeric(), rx = numeric(), ov = numeric(),
+                      g = integer(), side = character(), contig = character(), v_start = numeric(), v_end = numeric())
   for (k in seq_len(nrow(jobs))) {
     i <- jobs$aln[k]; sd <- jobs$side[k]; gi <- jobs$g[k]
     f <- aln_path(genomes, i)
@@ -595,7 +606,7 @@ parseONEview <- function(genomes) {
           ovall[is.na(ov) ,ov:=1]
           ovall[ov < -seq_len ,ov:=1]
           ovall <- ovall[ov>0]
-          if (n != 2 || sd == "b") unlink(list.files(path = opt$output_folder,pattern = paste0(opt$lib_name,"hap*"),full.names = T))
+          if ((n != 2 && !both) || sd == "b") unlink(list.files(path = opt$output_folder,pattern = paste0(opt$lib_name,"hap*"),full.names = T))
           ovall[, Ns := nchar(seq) - nchar(gsub("N", "", seq, ignore.case = TRUE))]
           ovall <- ovall[Ns <= (nchar(seq) * opt$max_ns)]
           lx(paste("Number of valid Ns segments =", nrow(ovall)))
@@ -604,11 +615,26 @@ parseONEview <- function(genomes) {
           # (B line: start-match > end-match) by the sequence that is there once and twice in this genome,
           # the target site duplication seen from the empty allele (0: no overlap)
           ovall[, ov := pmax(0, s_start - s_end)]
-          ovret <- rbind(ovret, ovall[, c("name", "seq", "lx", "rx", "ov")])
+          ovret <- rbind(ovret, ovall[, .(name, seq, lx, rx, ov, g = gi, side = sd, contig = v_name,
+                                          v_start = pmin(v_start, v_end), v_end = pmax(v_start, v_end))])
         }
       
     }
   }
+  if (both && nrow(ovret) > 0) {
+    # Second reading of each genome (side b): drop the segments that overlap one of the first reading (side a)
+    a <- ovret[side == "a", .(g, contig, a_start = v_start, a_end = v_end)]
+    b <- ovret[side == "b"]
+    setkey(a, g, contig, a_start, a_end)
+    hit <- foverlaps(b[, .(g, contig, v_start, v_end, name)], a, by.x = c("g", "contig", "v_start", "v_end"),
+                     type = "any", nomatch = NULL, which = FALSE)
+    drop_b <- unique(hit$name)
+    lx(paste("Segments of the second reading (against the previous genome):", nrow(b), "; overlapping one of the first reading, dropped:",
+             length(drop_b), "; added:", nrow(b) - length(drop_b)))
+    ovret <- ovret[!(side == "b" & name %in% drop_b)]
+    if (opt$debug) fwrite(ovret[, .(name, genome = genomes[g], side)], outf("segments_sides.tsv"), sep = "\t")
+  }
+  ovret[, c("g", "side", "contig", "v_start", "v_end") := NULL]
   return(ovret)
 }
 
@@ -1024,6 +1050,7 @@ init_pantera <- function() {
              if (opt$tandem_min_len > 0) paste(opt$tandem_min_len, "bp") else "all"))
   }
   lx(paste("Keep alignments:", opt$keep_alignments))
+  if (opt$both_sides) lx("-B: the insertions of each genome are read from both of its alignments in the ring (three or more genomes)")
   lx(paste("Genome annotations (-A):", opt$annotate, "; plots (-P):", opt$plots))
   lx(paste("Debug (keep intermediates):", opt$debug))
   lx(paste("Random seed:", opt$seed))
