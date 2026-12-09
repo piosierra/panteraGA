@@ -78,11 +78,13 @@ LANE_FRAC   <- 0.058               # height of one lane, fraction of the sequenc
 N_ENDS      <- 6
 # Domain colours: a fixed colour per domain, in this order (the first eight hues told apart with the common colour vision
 # deficiencies; checked with the dataviz palette validator). Any other domain is grey; all are named on the plot.
-DOMAIN_COLS <- c(GAG = "#257de0", AP = "#f47230", RT = "#00b894", RH = "#f2a600", INT = "#ee7fac",
+DOMAIN_COLS <- c(GAG = "#257de0", AP = "#f47230", RT = "#00b894", RH = "#ee7fac", INT = "#f2a600",
                  ENV = "#008a17", ENDO = "#6a4ce2", TPase = "#ec4647",
-                 HEL = "#e3c800", REP = "#a07d00",   # Helitrons: yellow and ochre (no RH, amber, in them)
+                 HEL = "#e3c800", REP = "#a07d00",   # Helitrons: yellow and ochre (no INT, amber, in them)
                  GIY = "#a23bbf",                    # Penelope nuclease: purple (redder than the violet of ENDO)
-                 POLB = "#2ec4e6")                   # polymerase B of Polintons: cyan
+                 POLB = "#2ec4e6", ATPase = "#1b3a8a",  # Polintons: polymerase B cyan, packaging ATPase navy
+                 YR = "#8b5a2b",                     # tyrosine recombinase of DIRS and Ngaro: brown (beside RT, RH)
+                 CHD = "#8fce00")                    # chromodomain after the INT of Gypsy elements: lime
 COL_DOMAIN_OTHER <- "#8a8a8a"
 # Ink of the name written on each colour: white on the dark ones (relative luminance, WCAG, under 0.3: blue,
 # green, violet, red and the grey of the other domains), the text ink on the light ones
