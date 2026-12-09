@@ -1,6 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [2.2.1]
+
+### Summary
+- The structure rules were revised on replays of six runs (89 *D. melanogaster*, 26 *C. elegans*, 5 *Danio rerio*, 2 *Mus musculus*, 2 *Bombina variegata* and 2 *Eledone cirrhosa* genomes), and scored against the curated libraries of four of them. `-S` replays the rules of a finished run in minutes; `scripts/score_library.R` and `scripts/replay_diff.R` say what a change removes and what it costs.
+- Less redundancy in the library: pieces of a longer accepted element are contained at 95% identity, and DNA and DIRS elements are redundant from 97%.
+- The rules' BLAST searches between elements keep every match (BLAST's default kept 500 targets per query).
+- Plots: the distance axis along the side of the triangle, terminal repeats and tails in colour, a shade per copy, colours for every domain.
 
 ### Changed
 - An element is accepted on its homology call alone only with evidence of its ends: a TSD in at least half of the copies, or a 3' tail or 3'-truncated relatives for LINE, PLE and SINE. Without it the reason is `no rule accepts it; <evidence> call without evidence of the element's ends (TSD, tail)`. With many genomes, most such elements were mosaics and pieces (see `docs/rules.md`).
