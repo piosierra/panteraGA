@@ -168,6 +168,14 @@ rules_cfg <- list(
   red_len_diff = 0.05,    #   lengths within this fraction. In Bombina variegata near-identical consensi of one
                           #   family stayed, e.g. 9 ERV1 LTRs of 346-348 bp. (At 95% a Marasmarcha library lost 23% of
                           #   its accepted elements, subfamilies included; at 98% about 7%.)
+  red_ident_low = 97,     #   DNA and DIRS elements (red_low_classes, both of the pair) are redundant from this
+  red_low_classes = c("DNA", "LTR/DIRS"),  # identity: in 2 Bombina variegata genomes 1,088 of 1,655 accepted DNA
+                          #   elements and 309 of 333 DIRS were covered by another one at least as long. At 97% no
+                          #   curated entry or family is lost in D. rerio, M. musculus or D. melanogaster; at 95% two
+                          #   of D. rerio are, and for LINEs 97% already merges L1 subfamilies of the mouse.
+  red_orf_diff = 300,     #   Of a redundant pair the one kept has the stronger homology call, then the longest ORF
+                          #   longer by this (nt) or more, then more loci, then the larger cluster. (Without the ORF
+                          #   step a DIRS with an ORF of 2.9 kb was rejected for one of 2.5 kb at more loci.)
   contain_cover = 0.98,   # contained elements: min fraction of their length matched
   contain_ident = 98,     #   by one hit of a longer accepted element, at min identity (%),
   contain_classes = c("LINE", "LTR", "PLE", "RC", "SINE", "Unknown"),  # of these classes (not DNA): rejected
@@ -3153,9 +3161,10 @@ stats_tes <- function(final, genomes, loop2) {
                             big = te_id(fifelse(q_small, sseqid, qseqid)), strict, near)]
     ## Redundant pairs (checked among the accepted elements at the end): one hit over red_cover of the shorter one
     ## at red_ident or more, lengths within red_len_diff
-    red_pairs <- unique(te_data_mix[qseqid < sseqid & cover >= rules_cfg$red_cover & pident >= rules_cfg$red_ident &
-                                      abs(lente.x - lente.y) / pmax(lente.x, lente.y) <= rules_cfg$red_len_diff,
-                                    .(a = te_id(qseqid), b = te_id(sseqid))])
+    red_pairs <- te_data_mix[qseqid < sseqid & cover >= rules_cfg$red_cover &
+                               pident >= min(rules_cfg$red_ident, rules_cfg$red_ident_low) &
+                               abs(lente.x - lente.y) / pmax(lente.x, lente.y) <= rules_cfg$red_len_diff,
+                             .(id = max(pident)), by = .(a = te_id(qseqid), b = te_id(sseqid))]
     ## Candidate nested insertions: a shorter element covered by one hit inside a longer one, away from its ends
     ## (an insertion in the copy or copies behind the longer consensus). Kept only for elements with evidence of a
     ## class of their own, which is checked with the final classes (containment, below).
@@ -3744,7 +3753,8 @@ stats_tes <- function(final, genomes, loop2) {
              "; not contained, with a class of their own (nested):", n_own))
   }
   ## Redundant accepted elements: of each pair of accepted elements nearly identical over nearly all their length
-  ## (red_pairs), the one with the weaker homology call, then fewer loci, then the smaller cluster, is rejected
+  ## (red_pairs), the one with the weaker homology call, then the clearly shorter ORF, then fewer loci, then the
+  ## smaller cluster, is rejected
   ## ("redundant with"), only if the other one stays accepted. This runs after the rules, among accepted elements,
   ## so that the element kept is one the rules accepted (the duplicate filter before the rules is kept strict).
   tes[, redundant := NA_character_]
@@ -3754,7 +3764,16 @@ stats_tes <- function(final, genomes, loop2) {
     score <- rk * 1e12 + fifelse(is.na(tes$loci), 0, tes$loci) * 1e6 + fifelse(is.na(tes$cluster), 0, tes$cluster)
     rp <- red_pairs[a %in% tes$work_id[tes$pass] & b %in% tes$work_id[tes$pass]]
     rp[, `:=`(sa = score[match(a, tes$work_id)], sb = score[match(b, tes$work_id)])]
-    rp[, `:=`(lose = fifelse(sa < sb, a, b), keep = fifelse(sa < sb, b, a))]
+    ia <- match(rp$a, tes$work_id); ib <- match(rp$b, tes$work_id)
+    # pairs under red_ident count only between two elements of one of the classes of red_low_classes
+    rp <- rp[id >= rules_cfg$red_ident | Reduce(`|`, lapply(rules_cfg$red_low_classes, function(k)
+      is_class(tes$name[ia], k) & is_class(tes$name[ib], k)))]
+    ia <- match(rp$a, tes$work_id); ib <- match(rp$b, tes$work_id)
+    oa <- fifelse(is.na(tes$orf1[ia]), 0, as.numeric(tes$orf1[ia])); ob <- fifelse(is.na(tes$orf1[ib]), 0, as.numeric(tes$orf1[ib]))
+    # a loses: weaker call; same call and an ORF shorter by red_orf_diff; else the lower score (loci, cluster)
+    a_loses <- fifelse(rk[ia] != rk[ib], rk[ia] < rk[ib],
+                       fifelse(abs(oa - ob) >= rules_cfg$red_orf_diff, oa < ob, rp$sa < rp$sb))
+    rp[, `:=`(lose = fifelse(a_loses, a, b), keep = fifelse(a_loses, b, a))]
     rp <- rp[order(-pmax(sa, sb))]
     removed <- character(); kept <- character()
     for (i in seq_len(nrow(rp))) {
