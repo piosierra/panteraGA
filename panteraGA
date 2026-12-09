@@ -568,8 +568,13 @@ parseONEview <- function(genomes) {
     i <- jobs$aln[k]; sd <- jobs$side[k]; gi <- jobs$g[k]
     f <- aln_path(genomes, i)
     hap <- function(x) paste0(opt$output_folder, "/", opt$lib_name, "hap", x, i)
-    if (sd == "a" || !file.exists(hap("b")))
-      system2("svfind", args = paste0(" -x ", svfind_flank, " -s ", min(50, opt$min_size), " -f ", opt$flanking, " -a ", hap("a"), " -b ", hap("b"), " ", f), stdout = FALSE, stderr = FALSE)
+    if (sd == "a" || !file.exists(hap("b"))) {
+      st <- system2("svfind", args = c("-x", svfind_flank, "-s", min(50, opt$min_size), "-f", opt$flanking,
+                                       "-a", shQuote(hap("a")), "-b", shQuote(hap("b")), shQuote(f)),
+                    stdout = FALSE, stderr = FALSE)
+      # a failure left no insertion files, and the run went on as if the alignment had no insertions
+      if (st != 0) end_pantera(paste0("svfind failed (exit status ", st, ") on ", f))
+    }
     if (file.exists(hap(sd)) && file.size(hap(sd))>0) {
       ov <- fread(cmd = paste0("ONEview ", hap(sd)), fill = T)
         if (nrow(ov)>0) {
@@ -1048,7 +1053,8 @@ init_pantera <- function() {
   lx(paste("Min. sequences to create a consensus:", opt$min_cluster))
   lx(paste("Min. copies in one genome to pass:", opt$min_copies))
   lx(paste("Min. polyA length:", opt$min_polya))
-  lx(paste("Max fraction of Ns in consensi:", opt$max_cons_ns))
+  lx(paste0("Max fraction of Ns in consensi: ", opt$max_cons_ns, " (", rules_cfg$ns_call_factor * opt$max_cons_ns,
+            " for elements with a high or low homology call)"))
   lx(paste("Max fraction of Ns in segments:", opt$max_ns))
   lx(paste("Clustering: MMseqs2", system("mmseqs version", intern = TRUE)[1], "easy-linclust, k-mers per sequence",
            clust_cfg$kmer_per_seq, "; loop 2 alignment: MAFFT FFT-NS-2"))
@@ -2206,7 +2212,7 @@ orient_by_container <- function(tes, temp) {
   fd <- file.path(temp, "tmp-orient-db")
   wfasta(tes[cand, .(paste0(">", sub("^>", "", te_id(name))), seq)], fq)
   wfasta(tes[!cand, .(paste0(">", sub("^>", "", te_id(name))), seq)], fd)
-  system(paste0("makeblastdb -in ", shQuote(fd), " -dbtype nucl 1> /dev/null"))
+  if (system(paste0("makeblastdb -in ", shQuote(fd), " -dbtype nucl 1> /dev/null")) != 0) end_pantera("makeblastdb failed")
   h <- rules_blast("orient", fq, fd, paste0(" -dbsize ", format(sum(nchar(tes$seq)), scientific = FALSE)))
   unlink(c(fq, paste0(fd, c("", ".nhr", ".nin", ".nsq", ".ndb", ".not", ".ntf", ".nto", ".njs"))))
   if (nrow(h) == 0) return(tes)
@@ -2993,7 +2999,7 @@ stats_tes <- function(final, genomes, loop2) {
   tes[, `:=`(tail3_motif = t3$tail_motif, tail3_len = t3$tail_len,
              tail5_motif = t5$tail_motif, tail5_len = t5$tail_len)]
   wfasta(tes[, c("name", "seq")], tmp_tes)
-  system(paste0("makeblastdb -in ", shQuote(tmp_tes), " -dbtype nucl 1> /dev/null"))
+  if (system(paste0("makeblastdb -in ", shQuote(tmp_tes), " -dbtype nucl 1> /dev/null")) != 0) end_pantera("makeblastdb failed")
   contain_pairs <- data.table(small = character(), big = character(), strict = logical(), near = logical())
   nested_pairs <- data.table(small = character(), big = character())
   red_pairs <- data.table(a = character(), b = character())

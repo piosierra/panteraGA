@@ -15,7 +15,8 @@
 #
 # The library headers are ">name#class", ">name<tab>class<tab>species" or those of Dfam (">accession name"). With
 # --split-ltr the internal part and the LTR of an element given as two entries (X_I and X_LTR, X-I and X-LTR,
-# Gypsy1-I_DM and Gypsy1-LTR_DM) are one family, and an element is full-length only with the LTR at both ends.
+# Gypsy1-I_DM and Gypsy1-LTR_DM; or, as in RepeatMasker, RLTR10-int and RLTR10) are one family, and an element is
+# full-length only with the LTR at both ends.
 # Only matches of 80% identity and 50 bp count. Writes <prefix>.scores.tsv (one row per element) and prints the
 # categories of the accepted elements (by structure rule or by the call alone) and of the rejected ones, and the
 # families found full-length. blastn and makeblastdb must be on the PATH. Default prefix: <run folder>/score.
@@ -70,11 +71,13 @@ ref[, `:=`(name = field(1), class = field(2), species = field(3))]
 # Dfam headers (">DF000001340.1 Tx1-9_DR"): the name is the second word
 ref[, name := fifelse(grepl("^D[FR][0-9]+(\\.[0-9]+)? +[^ ]", name), sub("^[^ ]+ +([^ ]+).*", "\\1", name), sub(" .*", "", name))]
 ref[is.na(class), class := fifelse(grepl("#", name, fixed = TRUE), sub(".*#", "", name), "")]
+ref[, name := sub("#.*", "", name)]   # RepeatMasker headers (name#class): the class is not part of the name
 ref[is.na(species), species := ""]
 ref[, `:=`(family = name, part = "whole", len = nchar(seq), rid = paste0("r", .I))]
 if (split_ltr) {
-  # the token I, INT, IN or LTR between separators (or after a digit: COPIA2I_DM), or LTR as a prefix (LTRMDG3_DM)
-  re <- "(?:(?<=[-_])|(?<=[0-9]))(LTR|I|INT|IN)(?=$|[-_])"
+  # the token I, INT, IN, int or LTR between separators (or after a digit: COPIA2I_DM), or LTR as a prefix
+  # (LTRMDG3_DM)
+  re <- "(?:(?<=[-_])|(?<=[0-9]))(LTR|I|INT|IN|int)(?=$|[-_])"
   m <- regexpr(re, ref$name, perl = TRUE)
   tok <- fifelse(m > 0, substr(ref$name, m, m + attr(m, "match.length") - 1), "")
   ref[m > 0, `:=`(part = fifelse(tok[m > 0] == "LTR", "LTR", "I"),
@@ -82,6 +85,8 @@ if (split_ltr) {
                                 paste0(substr(name, 1, m[m > 0] - 1),
                                        substr(name, m[m > 0] + attr(m, "match.length")[m > 0], nchar(name))))))]
   ref[m < 0 & startsWith(name, "LTR") & nchar(name) > 4, `:=`(part = "LTR", family = substr(name, 4, nchar(name)))]
+  # RepeatMasker names (RLTR10-int and RLTR10): the entry named as the family of an internal part is its LTR
+  ref[part == "whole" & family %in% ref[part == "I", family] & (class == "" | startsWith(class, "LTR")), part := "LTR"]
 }
 fam <- ref[, .(fam_len = sum(len), class = class[1], species = species[1], has_ltr = any(part == "LTR")), by = family]
 
@@ -92,11 +97,12 @@ writeLines(c(rbind(paste0(">", qs$qid), qs$seq)), file.path(tmp, "q.fa"))
 for (tool in c("makeblastdb", "blastn")) if (!nzchar(Sys.which(tool))) stop(tool, " not found on the PATH")
 system2("makeblastdb", c("-in", file.path(tmp, "ref.fa"), "-dbtype", "nucl", "-out", file.path(tmp, "db")),
         stdout = FALSE)
-system2("blastn", c("-task", "blastn", "-query", file.path(tmp, "q.fa"), "-db", file.path(tmp, "db"),
-                    "-evalue", "1e-10", "-dust", "no", "-max_target_seqs", "5000",
-                    "-num_threads", max(1L, parallel::detectCores()),
-                    "-outfmt", shQuote("6 qseqid sseqid pident length qstart qend sstart send"),
-                    "-out", file.path(tmp, "bl")), stderr = FALSE)
+bst <- system2("blastn", c("-task", "blastn", "-query", file.path(tmp, "q.fa"), "-db", file.path(tmp, "db"),
+                           "-evalue", "1e-10", "-dust", "no", "-max_target_seqs", max(5000L, nrow(ref)),
+                           "-num_threads", max(1L, parallel::detectCores()),
+                           "-outfmt", shQuote("6 qseqid sseqid pident length qstart qend sstart send"),
+                           "-out", file.path(tmp, "bl")), stderr = FALSE)
+if (bst != 0) stop("blastn failed (exit status ", bst, ")")
 bl <- if (file.size(file.path(tmp, "bl")) > 0) {
   fread(file.path(tmp, "bl"), sep = "\t", col.names = c("qid", "rid", "pident", "length", "qs", "qe", "ss", "se"))
 } else data.table(qid = character(), rid = character(), pident = numeric(), length = integer(),

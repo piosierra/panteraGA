@@ -81,7 +81,8 @@ N_ENDS      <- 6
 DOMAIN_COLS <- c(GAG = "#257de0", AP = "#f47230", RT = "#00b894", RH = "#f2a600", INT = "#ee7fac",
                  ENV = "#008a17", ENDO = "#6a4ce2", TPase = "#ec4647",
                  HEL = "#e3c800", REP = "#a07d00",   # Helitrons: yellow and ochre (no RH, amber, in them)
-                 GIY = "#a23bbf")                    # Penelope nuclease: purple (redder than the violet of ENDO)
+                 GIY = "#a23bbf",                    # Penelope nuclease: purple (redder than the violet of ENDO)
+                 POLB = "#2ec4e6")                   # polymerase B of Polintons: cyan
 COL_DOMAIN_OTHER <- "#8a8a8a"
 # Ink of the name written on each colour: white on the dark ones (relative luminance, WCAG, under 0.3: blue,
 # green, violet, red and the grey of the other domains), the text ink on the light ones
@@ -333,9 +334,10 @@ plot_element <- function(name, s, st, dom, cov, fname) {
         geom_rect(data = d, aes(xmin = start, xmax = end, ymin = y0, ymax = y1, fill = grp), colour = "white",
                   linewidth = 0.3) +
         # names inside the boxes, white on the dark colours and in the text ink on the light ones; a name wider
-        # than its box runs over its edges
+        # than its box runs over its edges, in the text ink (white would be lost on the ORF behind)
         annotate("text", x = (d$start + d$end) / 2, y = (d$y0 + d$y1) / 2, label = d$domain, size = 3.7,
-                 colour = DOMAIN_INK[as.character(d$grp)], fontface = "bold") +
+                 colour = ifelse(nchar(d$domain) * 0.1 * u_per_in > d$end - d$start + 1, COL_INK,
+                                 DOMAIN_INK[as.character(d$grp)]), fontface = "bold") +
         scale_fill_manual(values = c(DOMAIN_COLS, other = COL_DOMAIN_OTHER), name = "Domains", drop = TRUE)
     }
   }
