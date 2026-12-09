@@ -220,6 +220,13 @@ rules_cfg <- list(
   dirs_itr_max = 300,     #
   dirs_itr_gap = 60,      #   ending within this many bp of both ends (the inner complementary region sits
                           #   30-50 bp from one end), confirm weak DIRS calls
+  self_batch_bp = 5e4,    # the search of each element against itself runs in batches of about this many bases
+  pair_evalue = 1e-5,     # searches between two elements (containment, redundancy, relatives, similarity, strand
+                          #   of a container): E-value limit, with no limit on the targets per query. They ran at
+                          #   E = 500, as the search of each element against itself (short TIRs), and with
+                          #   BLAST's default of 500 targets: in 2 Mus musculus genomes 1,087 of 2,116 queries were
+                          #   cut among matches of E <= 1e-10, and 47% of the pairs of elements with such a match
+                          #   were missing. Matches weaker than this limit changed no decision in six runs.
   struct_max_evalue = 0.01, # a self-match not at both ends is reported as the structure up to this E-value
   pal_frac = 0.45,        # a "TIR" longer than this fraction of the element is a palindrome, not a TIR
   self_tandem_cover = 0.5,  # stats self_structure: tandem when a direct self-match covers this fraction of the
@@ -1432,8 +1439,12 @@ load_rules_inputs <- function() {
 # in rules_replay/blast_<tag>.rds with the checksums of the query and database; with -S they are read from the
 # replayed run when the checksums are those of the files of this run (the sequences and their order are the
 # same), and searched again otherwise (e.g. after a change in how elements are oriented).
-rules_blast <- function(tag, query, db, extra = "") {
-  key <- paste(c(unname(tools::md5sum(c(query, db))), extra), collapse = ":")
+rules_blast <- function(tag, query, db, extra = "", pairs = FALSE, n_db = NULL) {
+  # pairs: a search between different elements, at rules_cfg$pair_evalue and with every target kept (n_db: the
+  # number of sequences of the database); otherwise E = 500 and BLAST's 500 targets (each element against itself)
+  lim <- if (pairs) paste0(" -evalue ", format(rules_cfg$pair_evalue, scientific = TRUE), " -max_target_seqs ",
+                           format(max(n_db, 500), scientific = FALSE)) else " -evalue 500"
+  key <- paste(c(unname(tools::md5sum(c(query, db))), extra, if (pairs) lim), collapse = ":")
   hits <- NULL
   if (nzchar(opt$rules_replay)) {
     f <- file.path(opt$rules_replay, "rules_replay", paste0("blast_", tag, ".rds"))
@@ -1444,13 +1455,55 @@ rules_blast <- function(tag, query, db, extra = "") {
   }
   if (is.null(hits)) {
     hits <- fread(cmd = paste0("blastn -query ", shQuote(query), " -db ", shQuote(db), " -task blastn -num_threads ",
-                               opt$threads, " -mt_mode 1", extra,
-                               " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"),
+                               opt$threads, " -mt_mode 1", extra, lim,
+                               " -outfmt 6 -word_size 11 -gapopen 4 -gapextend 1 -reward 1 -penalty -1"),
                   header = FALSE, sep = "\t", quote = "")
   }
   if (opt$debug) {
     dir.create(rules_replay_dir(), showWarnings = FALSE)
     saveRDS(list(key = key, hits = hits), rules_replay_dir(paste0("blast_", tag, ".rds")))
+  }
+  copy(hits)
+}
+
+# Each element against itself (terminal and internal repeats), at E = 500 for short TIRs. The elements are searched
+# in batches against their own batch (-subject) and only the matches of an element with itself are kept: the
+# all-against-all search this replaces spent nearly all its time on pairs of elements (10,798 of its 1,399,728
+# matches were self-matches in 89 D. melanogaster genomes) and kept 500 targets per query. -dbsize is the length of
+# all the elements, so the E-values are those of that search. A replay folder with the hits of the old search is
+# read as before (its self-matches).
+rules_blast_self <- function(fasta, tes) {
+  total <- sum(nchar(tes$seq))
+  key <- paste(c(unname(tools::md5sum(fasta)), "self-batches"), collapse = ":")
+  old_key <- paste(unname(tools::md5sum(c(fasta, fasta))), collapse = ":")
+  hits <- NULL
+  if (nzchar(opt$rules_replay)) {
+    f <- file.path(opt$rules_replay, "rules_replay", "blast_self.rds")
+    saved <- if (file.exists(f)) readRDS(f) else NULL
+    if (!is.null(saved) && (identical(saved$key, key) || identical(saved$key, old_key))) hits <- saved$hits[V1 == V2]
+    lx(paste0("BLAST (self): ", if (is.null(hits)) "searched again (the replayed run has no hits saved for these sequences)"
+              else "hits of the replayed run"))
+  }
+  if (is.null(hits)) {
+    len <- nchar(tes$seq)
+    batch <- cumsum(len) %/% rules_cfg$self_batch_bp + 1L
+    dir <- tempfile("selfblast_", tmpdir = dirname(fasta)); dir.create(dir)
+    on.exit(unlink(dir, recursive = TRUE))
+    res <- mclapply(split(seq_len(nrow(tes)), batch), function(i) {
+      f <- file.path(dir, paste0("b", i[1]))
+      wfasta(tes[i, c("name", "seq")], f)
+      h <- fread(cmd = paste0("blastn -query ", shQuote(f), " -subject ", shQuote(f), " -task blastn -dbsize ",
+                              format(total, scientific = FALSE), " -evalue 500 -outfmt 6 -word_size 11 -gapopen 4",
+                              " -gapextend 1 -reward 1 -penalty -1"), header = FALSE, sep = "\t", quote = "")
+      unlink(f)
+      if (nrow(h) > 0) h[V1 == V2] else data.table()
+    }, mc.cores = opt$threads, mc.preschedule = FALSE)
+    check_tasks(res, "self BLAST", names(res))
+    hits <- rbindlist(res)
+  }
+  if (opt$debug) {
+    dir.create(rules_replay_dir(), showWarnings = FALSE)
+    saveRDS(list(key = key, hits = hits), rules_replay_dir("blast_self.rds"))
   }
   copy(hits)
 }
@@ -2213,7 +2266,8 @@ orient_by_container <- function(tes, temp) {
   wfasta(tes[cand, .(paste0(">", sub("^>", "", te_id(name))), seq)], fq)
   wfasta(tes[!cand, .(paste0(">", sub("^>", "", te_id(name))), seq)], fd)
   if (system(paste0("makeblastdb -in ", shQuote(fd), " -dbtype nucl 1> /dev/null")) != 0) end_pantera("makeblastdb failed")
-  h <- rules_blast("orient", fq, fd, paste0(" -dbsize ", format(sum(nchar(tes$seq)), scientific = FALSE)))
+  h <- rules_blast("orient", fq, fd, paste0(" -dbsize ", format(sum(nchar(tes$seq)), scientific = FALSE)),
+                   pairs = TRUE, n_db = sum(!cand))
   unlink(c(fq, paste0(fd, c("", ".nhr", ".nin", ".nsq", ".ndb", ".not", ".ntf", ".nto", ".njs"))))
   if (nrow(h) == 0) return(tes)
   setnames(h, c("q", "s", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart", "send", "evalue",
@@ -3003,12 +3057,15 @@ stats_tes <- function(final, genomes, loop2) {
   contain_pairs <- data.table(small = character(), big = character(), strict = logical(), near = logical())
   nested_pairs <- data.table(small = character(), big = character())
   red_pairs <- data.table(a = character(), b = character())
-  te_data <- rules_blast("self", tmp_tes, tmp_tes)
+  te_data <- rules_blast_self(tmp_tes, tes)
   if (nrow(te_data) > 0) {
     colnames(te_data) <- c("qseqid", "sseqid", "pident", "length", "mismatch",
                            "gapopen", "qstart", "qend", "sstart", "send",
                            "evalue", "bitscore")
-    te_data_mix <- te_data[qseqid != sseqid] # Non self matches, to deal with later
+    # Matches between two elements come from a search of their own (rules_blast, pairs = TRUE); te_data has those
+    # of each element with itself
+    te_data_mix <- rules_blast("pairs", tmp_tes, tmp_tes, pairs = TRUE, n_db = nrow(tes))
+    te_data_mix <- if (nrow(te_data_mix) > 0) setnames(te_data_mix, names(te_data))[qseqid != sseqid] else te_data[0]
     # Large self matches that are not trivial, direct and inverted apart: maxRep (stats maxTR) is the longest
     # direct one (tandem and other direct repeats; used by the "mostly a repeat of itself" rules) and rep_off its
     # offset (the period of a tandem array); maxInv (stats maxIR) the longest inverted one (palindromes). maxRep
@@ -3189,7 +3246,7 @@ stats_tes <- function(final, genomes, loop2) {
     if (nrow(tl) > 0) {
       tmp_trim <- file.path(temp, "tmp-trim")
       wfasta(tl[, .(paste0(">", name), seq)], tmp_trim)
-      th <- rules_blast("trim", tmp_trim, tmp_tes)
+      th <- rules_blast("trim", tmp_trim, tmp_tes, pairs = TRUE, n_db = nrow(tes))
       if (nrow(th) > 0) {
         setnames(th, c("qseqid", "sseqid", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart",
                        "send", "evalue", "bitscore"))
