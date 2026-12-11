@@ -15,6 +15,18 @@ THREADS="${2:-2}"
 if [ -e "$OUT" ]; then echo "$OUT exists: give a new folder" >&2; exit 1; fi
 
 cd "$REPO"
+# A genome file name with a space must stop the run at the start (its segments would be lost in the clustering)
+SP="$(mktemp -d)"
+ln -s "$REPO/test/Amel.fa.gz" "$SP/A mel.fa.gz"; ln -s "$REPO/test/Amau.fa.gz" "$SP/Amau.fa.gz"
+printf '%s\n' "$SP/A mel.fa.gz" "$SP/Amau.fa.gz" > "$SP/glist"
+if scripts/run_dev.sh -g "$SP/glist" -b test -o "$SP/out" -T "$THREADS" 2> "$SP/err"; then
+  echo "FAIL a genome file name with a space did not stop the run" >&2; exit 1
+fi
+if ! grep -q "with spaces or #: 'A mel.fa.gz'" "$SP/err"; then
+  echo "FAIL genome file name with a space: the message does not name the file" >&2; cat "$SP/err" >&2; exit 1
+fi
+echo "ok   genome names a file name with a space stops the run"
+rm -rf "$SP"
 scripts/run_dev.sh -g test/glist -b test -o "$OUT" -T "$THREADS" -A -P -d
 printf 'Amel.fa.gz\tGCA_003254395.2\nAmau.fa.gz\tGCA_000000000.1\n' > "$OUT/accessions.tsv"   # the second is a placeholder
 "$ENV_PREFIX/bin/Rscript" scripts/pantera_dfam_export.R -i "$OUT" -u "Test Author" -t "Apis mellifera" -a "$OUT/accessions.tsv" -n

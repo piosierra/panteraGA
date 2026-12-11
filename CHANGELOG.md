@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- A genome file whose name has a space lost all its segments at the first clustering, without a message: MMseqs2 cuts sequence names at the first space, and the genome's file name is part of the name of every segment (`<file name>#<contig>:<start>-<end>`). The run finished, with no insertion of that genome in the library or the copies and an empty BED file for it with `-A` (seen in a run of six mouse genomes, two of them with a space in the name). The run now stops at the start, naming the files, when a genome file name has white space or `#` (which ends the genome in a segment name); folders may have them. A run made with such a name has to be made again after renaming the file.
+- Plots: when the parallel workers of `scripts/pantera_plot.R` stopped without a message, every element was counted as failed and nothing said why (`0 plots written; 720 failed`, seen on macOS with 8 threads). The elements a worker did not return are now drawn again one at a time in the main process, and the log says how many and, when there is one, the error.
+
 ## [2.2.1]
 
 ### Summary

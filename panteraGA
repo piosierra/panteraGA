@@ -4,7 +4,7 @@
 # segments found in FastGA whole genome alignments between two or more genomes.
 # https://github.com/piosierra/panteraGA  (MIT licence)
 
-pantera_version <- "2.2.1"
+pantera_version <- "2.3.0-dev"
 options(warn = 0)
 
 # In containers (Apptainer/Singularity), /etc/localtime is often a copy of the
@@ -1344,6 +1344,19 @@ run_fastga <- function(i, a, b, aln, tempf, masked = FALSE, names = c(a, b)) {
   }
 }
 
+# Genome file names are part of every segment name (<file name>#<contig>:<start>-<end>), so they cannot hold
+# white space (MMseqs2 cuts sequence names at the first space: the segments of such a genome came back from the
+# clustering with another name and were lost without a message) or "#" (it ends the genome in a segment name).
+# Folders may hold them: only the file name is used.
+check_genome_names <- function(genomes, glist) {
+  bad <- genomes[grepl("[[:space:]#]", basename(genomes))]
+  if (length(bad) > 0) {
+    end_pantera(paste0("Genome file name(s) in ", glist, " with spaces or #: ", paste0("'", basename(bad), "'", collapse = ", "),
+                       ". Rename the files (or link them under another name): the file name is part of the name of ",
+                       "every segment, and the clustering cuts names at the first space"))
+  }
+}
+
 # Checks the genome list and makes the FastGA alignments. Returns the genome paths.
 make_alignments <- function(glist) {
   # Check if file exists
@@ -1364,6 +1377,7 @@ make_alignments <- function(glist) {
   if (length(dups) > 0) {
     end_pantera(paste0("Genome(s) listed more than once in ", glist, ": ", paste(dups, collapse = ", ")))
   }
+  check_genome_names(genomes, glist)
   # Genomes are told apart by their file names (segment names, counts per genome,
   # alignment and annotation files), so these must differ
   stems <- genome_stem(genomes)
@@ -1514,6 +1528,7 @@ rules_blast_self <- function(fasta, tes) {
 replay_inputs <- function() {
   genomes <- readLines(opt$genomes)
   genomes <- trimws(genomes[nzchar(trimws(genomes))])
+  check_genome_names(genomes, opt$genomes)
   for (f in c("segments_candidates.fa", "all_segments_flanks.tsv", "pantera_lib_0.fa")) {
     if (file.exists(file.path(opt$replay, f))) file.copy(file.path(opt$replay, f), outf(f), overwrite = TRUE)
   }

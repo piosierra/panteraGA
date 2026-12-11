@@ -39,7 +39,7 @@ panteraGA reads the classifier (`scripts/pantera_classify.R`) and its label map 
 panteraGA -g genomes.txt -b mylib -o out -T 16
 ```
 
-- `genomes.txt`: a plain text file with the paths to the genomes (FASTA), one per line, at least two.
+- `genomes.txt`: a plain text file with the paths to the genomes (FASTA), one per line, at least two. The file names (not the folders) must differ between genomes and have no spaces or `#`: the file name is part of the name of every segment.
 - `mylib`: an identifier appended to the names of the elements in the library.
 
 ### Options

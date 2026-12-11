@@ -435,7 +435,7 @@ no_cov <- data.table(cons_start = integer(), cons_end = integer())
 outd <- if (is.null(opt$output)) file.path(inp, "plots") else opt$output
 dir.create(outd, showWarnings = FALSE, recursive = TRUE)
 msg(nrow(seqs), " elements to plot in ", outd)
-res <- mclapply(seq_len(nrow(seqs)), function(i) {
+plot_one <- function(i) {
   nm <- seqs$name[i]
   st <- if (!is.null(stats) && nm %in% stats$name) as.list(stats[name == nm][1]) else NULL
   d <- if (!is.null(doms) && nrow(doms)) doms[name == nm, .(start, end, strand, domain)] else no_dom
@@ -444,7 +444,18 @@ res <- mclapply(seq_len(nrow(seqs)), function(i) {
   r <- tryCatch({ plot_element(nm, seqs$seq[i], st, d, cv, f); "" }, error = function(e) conditionMessage(e))
   if (nzchar(r)) msg("WARNING ", nm, ": ", r)
   r
-}, mc.cores = opt$threads)
+}
+res <- mclapply(seq_len(nrow(seqs)), plot_one, mc.cores = opt$threads)
+# A worker that died (out of memory, or a graphics device that does not survive the fork) returns no message:
+# its elements are drawn again here, one at a time, where an error can be reported
+lost <- which(vapply(res, function(r) !is.character(r) || inherits(r, "try-error"), TRUE))
+if (length(lost) > 0) {
+  why <- res[[lost[1]]]
+  msg(length(lost), " plots not drawn by the parallel workers (",
+      if (inherits(why, "try-error")) trimws(as.character(why)) else "a worker stopped without a message",
+      "); drawing them again one at a time")
+  res[lost] <- lapply(lost, plot_one)
+}
 failed <- sum(vapply(res, function(r) !is.character(r) || nzchar(r), TRUE))
 msg(nrow(seqs) - failed, " plots written", if (failed) paste0("; ", failed, " failed") else "")
 quit(status = if (failed) 1 else 0)
