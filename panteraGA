@@ -3838,7 +3838,10 @@ stats_tes <- function(final, genomes, loop2) {
         same <- ver[cpv$strict[match(tes$work_id[ver], cpv$small)] %in% TRUE]
         if (length(same) > 0) {
           v <- same[order(-loci_of(same), -tes$lente[same])][1]
-          tes[bi, `:=`(pass = F, reason = "longer version of {container}, which is at more loci",
+          # of about the same length (red_len_diff) the two are duplicates, not a longer and a shorter version
+          same_len <- tes$lente[v] >= (1 - rules_cfg$red_len_diff) * tes$lente[bi]
+          tes[bi, `:=`(pass = F, reason = fifelse(same_len, "redundant with {container}",
+                                                  "longer version of {container}, which is at more loci"),
                        container = tes$work_id[v])]
           n_version <- n_version + 1
           next
@@ -3865,7 +3868,7 @@ stats_tes <- function(final, genomes, loop2) {
     }
     lx(paste("Elements rejected as contained in a longer accepted element:", n_contained,
              "; not contained, with a class of their own (nested):", n_own))
-    lx(paste("Accepted elements rejected as the longer version of an element found at more loci:", n_version,
+    lx(paste("Accepted elements rejected as the longer version, or the duplicate, of an element found at more loci:", n_version,
              "; elements at more loci than a longer relative and not contained in it (subfamilies):", n_subfam))
   }
   ## Redundant accepted elements: of each pair of accepted elements nearly identical over nearly all their length
@@ -3900,6 +3903,18 @@ stats_tes <- function(final, genomes, loop2) {
       set(tes, j, c("pass", "reason", "redundant"), list(FALSE, "redundant with {redundant}", k))
     }
     lx(paste("Accepted elements rejected as redundant with another accepted one:", length(removed)))
+  }
+
+  # A longer version (or its duplicate) whose element was rejected in turn, as redundant or as a longer version,
+  # names the accepted element at the end of the chain
+  for (it in 1:10) {
+    j <- which(!is.na(tes$container) & grepl("^(longer version of|redundant with) \\{container\\}", tes$reason))
+    if (length(j) == 0) break
+    t <- match(tes$container[j], tes$work_id)
+    nx <- fifelse(tes$pass[t], NA_character_, fifelse(!is.na(tes$redundant[t]), tes$redundant[t], tes$container[t]))
+    ok <- !is.na(nx) & nx != tes$container[j]
+    if (!any(ok)) break
+    set(tes, j[ok], "container", nx[ok])
   }
 
   ### Final names, built from the final class and numbered by length within each class:
