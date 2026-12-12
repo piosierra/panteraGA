@@ -186,6 +186,15 @@ rules_cfg <- list(
   contain_piece_cover = 0.98, # a piece (shorter than its container by more than red_len_diff): min fraction
   contain_piece_ident = 95,   #   matched and min identity (%). Lengths within red_len_diff are two versions of
                           #   one element, left to contain_cover and contain_ident (and to "redundant with")
+  version_len = 0.8,      # an accepted element at more loci than its container is a version of it and not a piece
+                          #   when it is of the container's class, at least this fraction of its length, with all
+                          #   its protein domains and a longest ORF not shorter by red_orf_diff or more. At
+                          #   contain_ident over contain_cover the container is the one rejected ("longer version
+                          #   of"); at the identity of a piece only (contain_piece_ident) the two are subfamilies
+                          #   and both stay. With subfamilies split down to 5 copies, in two Mus musculus genomes
+                          #   13 full-length L1 (6.1-6.8 kb, up to 505 loci) were contained in L1 of 6.5-7.4 kb
+                          #   found at 5-16 loci, longer by promoter monomers: the L1 of the library were its
+                          #   rarest variants.
   contain_longest_classes = c("LINE", "LTR", "PLE", "RC"), # containers that are the whole element whatever the
                           #   support of the piece (5' truncated copies outnumber the whole LINE). A container of
                           #   another class holds only pieces (not versions of its length), found at no more
@@ -3795,6 +3804,8 @@ stats_tes <- function(final, genomes, loop2) {
     called <- !is.na(tes$hom_confidence) & tes$hom_confidence != "none"
     n_contained <- 0
     n_own <- 0
+    n_version <- 0
+    n_subfam <- 0
     for (b in tes$work_id[tes$pass & top_cls %in% rules_cfg$contain_classes]) {   # tes is sorted by length
       bi <- which(tes$work_id == b)
       if (!tes$pass[bi]) next
@@ -3810,6 +3821,31 @@ stats_tes <- function(final, genomes, loop2) {
       inside <- smalls[is.na(tes$container[smalls]) &
                          (tes$pass[smalls] | startsWith(tes$reason[smalls], "no rule accepts it"))]
       inside <- setdiff(inside, bi)
+      # An element found at more loci that is a version of the container, not a piece (rules_cfg$version_len). At
+      # contain_ident over contain_cover the two are one element: the container, the longer version, is rejected
+      # and contains nothing (its pieces are left to the next containers). Below that identity it is another
+      # subfamily and is not contained.
+      if (called[bi] && length(inside) > 0) {
+        dom_b <- strsplit(fifelse(is.na(tes$hom_domains[bi]), "", tes$hom_domains[bi]), ",", fixed = TRUE)[[1]]
+        orf_of <- function(i) fifelse(is.na(tes$orf1[i]), 0, as.numeric(tes$orf1[i]))
+        loci_of <- function(i) fifelse(is.na(tes$loci[i]), 0, as.numeric(tes$loci[i]))
+        ver <- inside[tes$pass[inside] & top_cls[inside] == top_cls[bi] & !whole[inside] &
+                        tes$lente[inside] >= rules_cfg$version_len * tes$lente[bi] &
+                        loci_of(inside) > loci_of(bi) & orf_of(inside) > orf_of(bi) - rules_cfg$red_orf_diff &
+                        vapply(inside, function(i) all(dom_b %in% strsplit(fifelse(is.na(tes$hom_domains[i]), "",
+                                 tes$hom_domains[i]), ",", fixed = TRUE)[[1]]), logical(1))]
+        cpv <- contain_pairs[big == b]
+        same <- ver[cpv$strict[match(tes$work_id[ver], cpv$small)] %in% TRUE]
+        if (length(same) > 0) {
+          v <- same[order(-loci_of(same), -tes$lente[same])][1]
+          tes[bi, `:=`(pass = F, reason = "longer version of {container}, which is at more loci",
+                       container = tes$work_id[v])]
+          n_version <- n_version + 1
+          next
+        }
+        n_subfam <- n_subfam + length(ver)
+        inside <- setdiff(inside, ver)
+      }
       own <- inside[own_class(inside, bi) | whole[inside]]
       if (length(own) > 0) {
         prev <- if (is.na(tes$nested[bi])) character() else strsplit(tes$nested[bi], ",", fixed = TRUE)[[1]]
@@ -3829,6 +3865,8 @@ stats_tes <- function(final, genomes, loop2) {
     }
     lx(paste("Elements rejected as contained in a longer accepted element:", n_contained,
              "; not contained, with a class of their own (nested):", n_own))
+    lx(paste("Accepted elements rejected as the longer version of an element found at more loci:", n_version,
+             "; elements at more loci than a longer relative and not contained in it (subfamilies):", n_subfam))
   }
   ## Redundant accepted elements: of each pair of accepted elements nearly identical over nearly all their length
   ## (red_pairs), the one with the weaker homology call, then the clearly shorter ORF, then fewer loci, then the
