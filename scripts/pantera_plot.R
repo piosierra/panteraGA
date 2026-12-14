@@ -2,6 +2,10 @@
 # pantera_plot.R -- one plot per element of a finished panteraGA run (2.2 or later), after
 # https://github.com/piosierra/TEplot. Reads the run folder only: the library, the stats, the protein domains
 # (<lib>-pantera-domains.tsv) and the copies (<lib>-pantera-copies.tsv).
+# With a FASTA file as input (-i library.fa: any TE library) the plots hold what the sequences alone give: the
+# dotplot, the ORFs, the ends, GC and internal repeats, and the protein domains, found here with the protein
+# step of panteraGA's classifier (miniprot and hmmsearch on the HMM libraries, -L; -n leaves them out). No TSD,
+# terminal repeat, tails or copies, which come from a run.
 #
 # Each plot is the self-dotplot of the consensus as a triangle (the upper half turned 45 degrees: the base is the
 # sequence, direct repeats are horizontal lines and inverted repeats vertical ones; the distance between the two
@@ -11,7 +15,8 @@
 #   * the ORFs, one lane per strand and frame, with their length above them and the protein domains of the
 #     classifier, named, drawn inside them;
 #   * the number of copies of the element's own alignment that cover each position, one shade per copy (or per
-#     group of copies, over 40): a few copies show as a few bands, many as a gradient.
+#     group of copies, over 40): a few copies show as a few bands, many as a gradient. The colour tells the
+#     number of copies: black with 3, through dark reds (half way with about 100), to bright red with 200 or more.
 # Beside the triangle: the TSD (motif, length, confidence, p-value), copies and loci, the ends of the sequence,
 # GC content and the fraction of the sequence in internal repeats.
 #
@@ -25,9 +30,11 @@ suppressPackageStartupMessages({
 })
 
 spec <- matrix(c(
-  "input",     "i", 1, "character", "panteraGA output folder [required]",
+  "input",     "i", 1, "character", "panteraGA output folder, or a FASTA file of a library [required]",
   "lib_name",  "b", 1, "character", "Library name (-b of panteraGA) [autodetected]",
-  "output",    "o", 1, "character", "Folder for the plots [<input>/plots]",
+  "output",    "o", 1, "character", "Folder for the plots [<input>/plots; with a FASTA file, <file>.plots]",
+  "libdir",    "L", 1, "character", "FASTA input: folder of the HMM libraries [model/hmm next to panteraGA, or in PANTERA_HOME]",
+  "no_domains", "n", 0, "logical",  "FASTA input: do not search the protein domains",
   "elements",  "e", 1, "character", "Only the elements whose name matches this regular expression, e.g. 'Gypsy' or '^L1_3-' [all]",
   "rejected",  "r", 0, "logical",   "Also the rejected elements [accepted only]",
   "kmer",      "k", 1, "integer",   "k-mer length of the dotplot [12]",
@@ -65,7 +72,9 @@ COL_ORF_LN  <- "#8B95A1"
 COL_TRACK   <- "grey96"            # lane background
 COL_INK     <- "#191919"           # text
 COL_INK2    <- "#666666"           # secondary text
-COL_COVER   <- c("#D9DEE5", "#2F3B4A") # copies track: from the first copy over a position to the last one
+COL_COVER   <- c("#000000", "#FF1A1A") # copies track: colour of an element with COVER_N[1] copies or fewer, and of
+COVER_N     <- c(3, 200)           #   one with COVER_N[2] or more (in between, in proportion to the number)
+COVER_LIGHT <- 0.85                #   first copy over a position: the colour mixed with this much white
 COVER_BANDS <- 40                  #   at most this many shades (one per copy up to that many copies)
 COL_TAIL    <- "#1F6FEB"           # 3' or 5' tail (polyA or short tandem repeat)
 TERMINAL_GAP <- 8                  # a repeat within this many bp of both ends is terminal (rules_cfg$end_gap)
@@ -75,7 +84,7 @@ AXIS_TITLE_AT  <- 1.15             #   height of the middle of its title above t
 AXIS_TITLE_OFF <- 0.85             #   and distance of the title from the side
 DPI         <- 300
 LANE_FRAC   <- 0.058               # height of one lane, fraction of the sequence length
-N_ENDS      <- 6
+N_ENDS      <- 10
 # Domain colours: a fixed colour per domain, in this order (the first eight hues told apart with the common colour vision
 # deficiencies; checked with the dataviz palette validator). Any other domain is grey; all are named on the plot.
 DOMAIN_COLS <- c(GAG = "#257de0", AP = "#f47230", RT = "#00b894", RH = "#ee7fac", INT = "#f2a600",
@@ -356,7 +365,12 @@ plot_element <- function(name, s, st, dom, cov, fname) {
     # least b copies, between the heights of b - 1 and b copies
     nb <- min(mx, COVER_BANDS)
     cuts <- round(seq(0, mx, length.out = nb + 1))
-    shade <- grDevices::colorRampPalette(COL_COVER)(max(nb, 2))
+    # the colour of the last copy, by the number of copies; the first one is that colour mixed with white
+    tcol <- min(1, max(0, (nrow(cov) - COVER_N[1]) / (COVER_N[2] - COVER_N[1])))
+    dark <- grDevices::colorRamp(COL_COVER)(tcol)
+    light <- (1 - COVER_LIGHT) * dark + COVER_LIGHT * 255
+    hex <- function(v) grDevices::rgb(v[1], v[2], v[3], maxColorValue = 255)
+    shade <- grDevices::colorRampPalette(c(hex(light), hex(dark)))(max(nb, 2))
     bands <- rbindlist(lapply(seq_len(nb), function(b) {
       i <- r$values > cuts[b]
       if (!any(i)) return(NULL)
@@ -406,7 +420,58 @@ plot_element <- function(name, s, st, dom, cov, fname) {
 
 ### Main
 inp <- normalizePath(opt$input, mustWork = FALSE)
-if (!dir.exists(inp)) die("input folder not found: ", inp)
+fasta_mode <- file.exists(inp) && !dir.exists(inp)
+if (!fasta_mode && !dir.exists(inp)) die("input folder or FASTA file not found: ", inp)
+script_dir <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]), mustWork = FALSE))
+no_dom <- data.table(start = integer(), end = integer(), strand = character(), domain = character())
+no_cov <- data.table(cons_start = integer(), cons_end = integer())
+
+# FASTA input: the protein domains of the sequences, with the protein step of the classifier (pantera_classify.R,
+# next to this script: miniprot of the reference proteins and six-frame ORFs, hmmsearch of the domain models) and
+# its domains table. The sequences go in as e1, e2..., so any header will do. NULL, with a warning, when the
+# classifier, the libraries or the tools are not there.
+fasta_domains <- function(seqs) {
+  cls <- file.path(script_dir, "pantera_classify.R")
+  home <- Sys.getenv("PANTERA_HOME", unset = dirname(script_dir))
+  libdir <- if (!is.null(opt$libdir)) opt$libdir else file.path(home, "model", "hmm")
+  need <- c(cls, file.path(libdir, "prot", c("pantera_v5.cal.hmm.gz", "ref.c70.faa.gz")))
+  miss <- need[!file.exists(need)]
+  tools <- c("miniprot", "hmmsearch")
+  tmiss <- tools[!nzchar(Sys.which(tools))]
+  if (length(miss) || length(tmiss)) {
+    msg("WARNING: plots without domains; not found: ", paste(c(miss, tmiss), collapse = ", "),
+        if (length(miss)) " (HMM libraries: -L, or PANTERA_HOME)" else "")
+    return(NULL)
+  }
+  work <- tempfile("pantera_plot_"); dir.create(file.path(work, "chunks"), recursive = TRUE)
+  on.exit(unlink(work, recursive = TRUE))
+  source(cls, local = TRUE)
+  fa <- file.path(work, "in.fa")
+  writeLines(paste0(">e", seq_len(nrow(seqs)), "\n", seqs$seq), fa)
+  all <- hc_split(fa, max(1L, as.integer(ceiling(nrow(seqs) / opt$threads))))
+  lib <- list(prot_hmm = hc_unzip(need[2], work), ref = hc_unzip(need[3], work))
+  chs <- split(all, by = "chunk")
+  msg("searching the protein domains of ", nrow(seqs), " sequences (miniprot, hmmsearch)")
+  res <- mclapply(chs, function(ch) {
+    dir <- file.path(work, "chunks", ch$chunk[1]); dir.create(dir)
+    hc_piece_prot(ch, dir, lib); TRUE
+  }, mc.cores = opt$threads, mc.preschedule = FALSE)
+  bad <- !vapply(res, isTRUE, TRUE)
+  if (any(bad)) { msg("WARNING: plots without domains; the search failed: ", trimws(as.character(res[bad][[1]]))); return(NULL) }
+  d <- hc_domains(work, names(chs), all[, .(id, input_id)])
+  if (!nrow(d)) return(cbind(name = character(), no_dom))
+  d[, .(name = seqs$name[as.integer(sub("^e", "", id))], start = as.integer(start), end = as.integer(end), strand, domain)]
+}
+
+if (fasta_mode) {
+  seqs <- ffasta(inp)
+  seqs <- seqs[nchar(seq) > 0]
+  if (anyDuplicated(seqs$name)) die("sequence names repeated in ", inp, ": ", seqs$name[duplicated(seqs$name)][1])
+  if (!is.null(opt$elements)) seqs <- seqs[grepl(opt$elements, name)]
+  if (!nrow(seqs)) die("no element to plot")
+  stats <- NULL; cops <- NULL
+  doms <- if (is.null(opt$no_domains)) fasta_domains(seqs) else NULL
+} else {
 if (is.null(opt$lib_name)) {
   fas <- list.files(inp, "-pantera-final\\.fa$")
   if (length(fas) != 1) die("cannot autodetect the library name (", length(fas), " *-pantera-final.fa files); use -b")
@@ -429,10 +494,9 @@ stats <- rd(file.path(inp, paste0(lib, "-pantera-final.stats.tsv")), "TSD and co
 doms <- rd(file.path(inp, paste0(lib, "-pantera-domains.tsv")), "domains")
 cops <- rd(file.path(inp, paste0(lib, "-pantera-copies.tsv")), "the copies track")
 if (!is.null(cops)) cops <- cops[relation == "self" & !is.na(cons_start) & !is.na(cons_end)]
-no_dom <- data.table(start = integer(), end = integer(), strand = character(), domain = character())
-no_cov <- data.table(cons_start = integer(), cons_end = integer())
+}
 
-outd <- if (is.null(opt$output)) file.path(inp, "plots") else opt$output
+outd <- if (!is.null(opt$output)) opt$output else if (fasta_mode) paste0(inp, ".plots") else file.path(inp, "plots")
 dir.create(outd, showWarnings = FALSE, recursive = TRUE)
 msg(nrow(seqs), " elements to plot in ", outd)
 plot_one <- function(i) {

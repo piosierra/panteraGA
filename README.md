@@ -64,7 +64,7 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-r, --seed` | 1 | Random seed for the TIR test. The same data and seed give identical results, whatever `-T` |
 | `-N, --no_tandem_mask` | | Do not mask tandem arrays before aligning. By default the tandem arrays of each genome, found with [FasTAN](https://github.com/thegenemyers/FASTAN), are soft masked before aligning (`FastGA -M`): much faster with genomes rich in satellites, with almost the same segments (see [Tandem masking](#tandem-masking)). The genome databases and masks are written to `tandem/` in the output folder, and kept with `-k` or `-d`. `-t, --tandem_mask` is still accepted and does nothing (an error together with `-N`). With `-N`, FastGA writes the genome databases and indexes next to each genome file, so its folder must be writable |
 | `-w, --tandem_min_len` | 1000 | Min length of the tandem arrays masked, in bp. Shorter arrays add little alignment time, but are found inside some TEs (e.g. in LTRs), whose copies masking can lose. `0` masks them all |
-| `-A, --annotate` | | Write `annotations/`: a BED file per genome with the copies of the accepted elements found as polymorphic insertions. Off by default; it adds no measurable time |
+| `-A, --annotate` | | Write `annotations/`: a BED and a GFF3 file per genome with the copies of the accepted elements found as polymorphic insertions; the GFF3 also has the empty sites of the genome and tells in which genomes each copy is missing. Off by default; it adds no measurable time |
 | `-P, --plots` | | Draw a plot of each accepted element at the end of the run (`plots/`, see [Plots](#plots)). Off by default; the plots can also be made later with `pantera_plot.R` |
 | `-k, --keep_alignments` | | Keep the FastGA alignments, named after the two genomes (`<genome1>_<genome2>.1aln`). A run reuses the alignments it finds in its output folder, including ones named `pantera<n>.1aln` by earlier versions |
 | `-B, --both_sides` | | Three or more genomes, experimental: read the insertions of each genome from its alignments with both neighbours in the ring (the next and the previous genome), not only with the next. Of the second reading, only the segments that overlap none of the first are kept, so no locus enters twice. In four Drosophila species (melanogaster, simulans, sechellia, mauritiana) this gave 29,113 segments for 16,875 and 72 curated families full-length for 70 |
@@ -87,7 +87,7 @@ In the output folder:
 | `mylib-pantera-copies.tsv` | The copies of each accepted element in the genomes, from the clusters and alignments of the run ([Copies file](#copies-file)) |
 | `mylib-pantera-domains.tsv` | The protein domains found by the classifier on each element, accepted or rejected, with their positions on its consensus: `name`, `domain` (GAG, RT, INT...), `start`, `end`, `strand`, `label` and `model` (the domain model), `score`, `evalue`, `hmm_cover` (fraction of the model aligned) and `product` (the protein they were found on: `orf`, or `miniprot:<reference protein>`). Used by the plots |
 | `alignments/` | The alignment behind each consensus (aligned FASTA, `.fa`), named as the element. The first row, `consensus`, is the consensus on its columns, with `-` in the columns of the flanks and where it has no base. Each copy shows its flanks in lowercase and the insertion in uppercase |
-| `annotations/` | Only with `-A`: a BED file per genome (`<genome>.bed`) with the copies of the accepted elements found as polymorphic insertions, that is, missing in at least one genome. Columns: contig, start, end, element, score, strand. The score is the per mille of the consensus the copy covers (0 for copies taken from the cluster of another consensus, see the copies file). It is the copies file split by genome: no search of the genomes is made, and insertions present in all genomes are not annotated |
+| `annotations/` | Only with `-A`, two files per genome, coloured by class with the colours of [tenote](https://github.com/piosierra/tenote) (`model/te_class_colors.tsv`). `<genome>.bed`: the copies of the accepted elements found as polymorphic insertions, that is, missing in at least one genome. BED9: contig, start, end, element, score, strand, thickStart, thickEnd, itemRgb. The score is the per mille of the consensus the copy covers (0 for copies taken from the cluster of another consensus, see the copies file). It is the copies file split by genome: no search of the genomes is made, and insertions present in all genomes are not annotated. `<genome>.gff3`: the same copies (`dispersed_repeat`) and the empty sites of the genome (`insertion_site`), see [Annotations](#annotations) |
 | `plots/` | Only with `-P`: a plot of each accepted element ([Plots](#plots)) |
 | `pantera.log` | Log of the run |
 
@@ -149,6 +149,17 @@ One row per element, accepted or rejected (duplicates removed before the stats a
 
 Nested insertions and elements classified by similarity to another one are other families and keep their own copies; copies of rejected elements that are part of no accepted one are not listed.
 
+## Annotations
+
+With `-A`, `annotations/<genome>.gff3` has two kinds of features, both from the alignments the run already made (no search of the genomes):
+
+- `dispersed_repeat`: a copy of an accepted element in this genome, with `Name` (the element), `Target` (the consensus positions it covers, when known), `class`, `locus`, and the genomes it is missing from: `absent_in` (genome file names) and `empty_site` (`genome:contig:start-end` of the empty site in each);
+- `insertion_site`: an empty site of this genome, where a copy that another genome has is missing, with `present_in` (the genome that has it) and `present_at` (`genome:contig:start-end` of the copy there). It spans the stretch between the two flanking alignments, which is the target site duplication seen once, or one base. Its colour is that of the class mixed with white.
+
+The positions in `empty_site` and `present_at` are those of the feature they point to in the other genome's GFF3 (1-based, end included), so each copy and its empty site name each other.
+
+What `absent_in` says is limited by the alignments: each genome is aligned with the next one of the list, and with `-B` with the previous one too. A copy is therefore known to be missing from one genome, or two; nothing is said of the others, in which it may be present or missing. With two genomes the record is complete. Runs replayed with `-R` or `-S` from a run made before 2.3 have the copies only (the empty sites were not kept then).
+
 ## Plots
 
 `scripts/pantera_plot.R` (in the conda package, `pantera_plot.R`) draws one plot per element of a finished run, after [TEplot](https://github.com/piosierra/TEplot). It reads the run folder only (library, stats, domains and copies files, which every run keeps), so it can be run at any time after panteraGA, on all the elements or some; `panteraGA -P` runs it on the accepted elements at the end of the run:
@@ -156,13 +167,16 @@ Nested insertions and elements classified by similarity to another one are other
 ```
 pantera_plot.R -i mylib_out                 # every accepted element, in mylib_out/plots/
 pantera_plot.R -i mylib_out -e 'Gypsy' -r   # the elements with Gypsy in their name, rejected ones too
+pantera_plot.R -i library.fa                # any TE library in FASTA, in library.fa.plots/
 ```
+
+With a FASTA file as input the plots hold what the sequences alone give: the dotplot, the ORFs, the ends, GC content and internal repeats, and the protein domains, which are searched then with the protein step of the classifier (miniprot and hmmsearch on the HMM libraries: `model/hmm` next to panteraGA or in `PANTERA_HOME`, or the folder given with `-L`; `-n` skips the search). The TSD, the terminal repeat, the tails and the copies come from a run and are not drawn.
 
 Each plot has the self-dotplot of the consensus as a triangle (its base is the sequence; direct repeats are horizontal lines, inverted repeats vertical ones) and, under it and on the same scale:
 
 - the terminal repeat found by panteraGA (LTR or TIR), as bars at both ends;
 - the ORFs longer than `-a` codons (ATG to stop), one lane per strand and frame, with their length above them and the protein domains of the classifier inside them, coloured and named. A domain can lie outside an arrow: the classifier looks for domains in every stretch between two stops, with or without an ATG, and in the translations of reference proteins;
-- the number of copies of the element's own alignment that cover each position of the consensus.
+- the number of copies of the element's own alignment that cover each position of the consensus, in a colour that tells how many there are: black with 3 copies, through dark reds (half way with about 100), to bright red with 200 or more.
 
 Beside the triangle: the TSD (motif and length, confidence and p-value), copies and loci, the ends of the sequence, GC content and the fraction of the sequence in internal repeats.
 

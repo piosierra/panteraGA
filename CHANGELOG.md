@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+- Annotations (`-A`): a GFF3 file per genome (`annotations/<genome>.gff3`) beside the BED. It has the copies of the accepted elements (`dispersed_repeat`), each with the genomes it is missing from and its empty site in them (`absent_in`, `empty_site`), and the empty sites of the genome (`insertion_site`): where a copy of another genome is missing, with the genome that has it and where (`present_in`, `present_at`). Each genome is compared with the next one of the list (and the previous one with `-B`), so a copy is known to be missing from one genome or two, and nothing is said of the others. For this, `all_segments_flanks.tsv` keeps the genome each segment is missing from and its empty site there (`abs_genome`, `abs_contig`, `abs_start`, `abs_end`); replays (`-R`, `-S`) of runs made before have the copies only.
+- Plots: `pantera_plot.R -i library.fa` draws the elements of any FASTA library with what the sequences alone give (dotplot, ORFs, ends, GC, internal repeats) and their protein domains, searched then with the protein step of the classifier (`-L`: folder of the HMM libraries; `-n`: no domain search).
+
 ### Changed
+- Annotations (`-A`): the BED files are BED9, coloured by class with the colours of tenote (`model/te_class_colors.tsv`); the first six columns are as before.
+- Plots: 10 bases of each end are shown (6 before), and the copies track is coloured by the number of copies, from black with 3 to bright red with 200 or more, in proportion to the number.
 - Contained elements: a LINE, LTR, PLE or RC element no longer contains an accepted element of its class that is found at more loci when that element is a version of it and not a piece: at least 80% of its length, with all its protein domains and a longest ORF not shorter by 300 nt or more. The longer one is then rejected (`longer version of <element>, which is at more loci`, or `redundant with <element>` when the two differ in length by less than 5%; the element named is the accepted one, also when the first one kept was rejected in turn), its copies go to the element kept (`relation` `contained` in the copies table), and its other pieces are left to the next containers. Pieces (5' truncated copies, which outnumber the whole element) are contained as before. Seen with loop-2 clusters split into subfamilies of 5 copies or more, in two *Mus musculus* genomes: 13 full-length L1 of 6.1-6.8 kb, at up to 505 loci, were contained in L1 of 6.5-7.4 kb found at 5 to 16 loci and longer by promoter monomers, so that the L1 of the library were the rarest variants.
 
 ### Fixed

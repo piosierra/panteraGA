@@ -34,6 +34,13 @@ printf 'Amel.fa.gz\tGCA_003254395.2\nAmau.fa.gz\tGCA_000000000.1\n' > "$OUT/acce
 n=$(find "$OUT/plots" -type f 2>/dev/null | wc -l)
 if [ "$n" -eq 0 ]; then echo "FAIL no plots in $OUT/plots" >&2; exit 1; fi
 echo "ok   plots        $n files"
+# The plots of a FASTA library alone (domains searched by the plot script, with the tools and the HMM libraries of
+# the environment, as scripts/run_dev.sh sets them)
+PATH="$ENV_PREFIX/bin:$PATH" PANTERA_HOME="$(ls -d "$ENV_PREFIX"/share/panteraga-* | head -n 1)" \
+  "$ENV_PREFIX/bin/Rscript" scripts/pantera_plot.R -i "$OUT/test-pantera-final.fa" -o "$OUT/plots_fasta" -T "$THREADS" -e 'Gypsy' 2> "$OUT/plots_fasta.log" || { cat "$OUT/plots_fasta.log" >&2; echo "FAIL plots from a FASTA file" >&2; exit 1; }
+n=$(find "$OUT/plots_fasta" -type f 2>/dev/null | wc -l)
+if [ "$n" -eq 0 ] || grep -q "without domains" "$OUT/plots_fasta.log"; then cat "$OUT/plots_fasta.log" >&2; echo "FAIL plots from a FASTA file: none, or without domains" >&2; exit 1; fi
+echo "ok   plots fasta  $n files, domains searched"
 # The structure rules alone, on what the run kept in rules_replay/ (-d), must give the same files
 scripts/run_dev.sh -b test -o "$OUT.rules" -T "$THREADS" -S "$OUT"
 for f in test-pantera-final.stats.tsv test-pantera-final.fa test-pantera-rejected.fa test-pantera-copies.tsv test-pantera-domains.tsv; do

@@ -109,6 +109,29 @@ if (dir.exists(file.path(inp, "annotations"))) {
                                     cp$contig, cp$start, cp$end, cp$family, cp$strand) %chin%
                               paste(bed$genome, bed$V1, bed$V2, bed$V3, bed$V4, bed$V6)) else 0L
   report("annotations", if (nrow(bed) == nrow(cp)) found else 0L, nrow(cp), 1, paste(nrow(bed), "rows in", length(beds), "files, equal to the copies"))
+  # GFF3: every copy, and for each empty site it names (empty_site) a site feature of that genome that names it back
+  gffs <- list.files(file.path(inp, "annotations"), "\\.gff3$", full.names = TRUE)
+  gf <- rbindlist(lapply(gffs, function(f) {
+    l <- readLines(f); l <- l[!startsWith(l, "#")]
+    if (!length(l)) return(NULL)
+    x <- as.data.table(tstrsplit(l, "\t", fixed = TRUE))[, .(contig = V1, type = V3, start = V4, end = V5, attr = V9)]
+    x[, genome := sub("\\.gff3$", "", basename(f))]
+  }))
+  at <- function(a, key) { o <- rep("", length(a)); h <- grepl(paste0("(^|;)", key, "="), a)
+    o[h] <- sub(";.*", "", sub(paste0("^(.*;)?", key, "="), "", a[h])); o }
+  if (nrow(gf)) {
+    bn <- function(g) sub("\\.(fa|fasta|fna)$", "", sub("\\.gz$", "", g), ignore.case = TRUE)
+    gfile <- unique(cp$genome)
+    gf[, key := paste0(gfile[match(genome, bn(gfile))], ":", contig, ":", start, "-", end)]
+    cpy <- gf[type == "dispersed_repeat"]; st <- gf[type == "insertion_site"]
+    sites <- strsplit(at(cpy$attr, "empty_site"), ",", fixed = TRUE)
+    links <- data.table(self = rep(cpy$key, lengths(sites)), site = unlist(sites))
+    back <- strsplit(at(st$attr, "present_at"), ",", fixed = TRUE)
+    k <- match(links$site, st$key)
+    ok <- !is.na(k) & mapply(function(x, i) !is.na(i) && x %in% back[[i]], links$self, k)
+    report("gff3", if (nrow(cpy) == nrow(cp)) sum(ok) else 0L, nrow(links), 1,
+           paste(nrow(cpy), "copies,", nrow(st), "empty sites; each copy's empty site names the copy back"))
+  }
 }
 
 ## alignments

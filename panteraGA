@@ -342,7 +342,7 @@ read_pars <- function() {
       "tandem_min_len", "w", 1, "integer",   "Min length of the tandem arrays masked, in bp; 0 masks them all [1000]",
       "keep_alignments","k", 0, "logical",   "Keep the FastGA alignments (.1aln)",
       "both_sides",     "B", 0, "logical",   "Three or more genomes: read the insertions of each genome from its alignments with the next and with the previous genome of the ring (experimental; default: with the next one only)",
-      "annotate",       "A", 0, "logical",   "Write annotations/: a BED file per genome with the polymorphic copies of each accepted element",
+      "annotate",       "A", 0, "logical",   "Write annotations/: a BED and a GFF3 file per genome with the polymorphic copies of each accepted element; the GFF3 also has the genomes each copy is missing from and the empty sites",
       "plots",          "P", 0, "logical",   "Draw a plot of each accepted element at the end of the run (plots/; scripts/pantera_plot.R can also be run later)",
       "replay",         "R", 1, "character", "Start at loop 2 with the clusters of an earlier run made with -d (its output folder): reproducible tests of everything after the clustering",
       "rules_replay",   "S", 1, "character", "Run the structure rules only, on the consensi of an earlier run made with -d (its output folder, with rules_replay/); -g is not needed",
@@ -579,9 +579,12 @@ parseONEview <- function(genomes) {
     data.table(aln = seq_len(n), side = "a", g = seq_len(n))
   lx(paste("Processing", length(unique(jobs$aln)), if (n == 2 || both) "alignments (insertions in both genomes of each)" else "alignments"))
   ovret <- data.table(name = character(), seq = character(), lx = numeric(), rx = numeric(), ov = numeric(),
-                      g = integer(), side = character(), contig = character(), v_start = numeric(), v_end = numeric())
+                      g = integer(), side = character(), contig = character(), v_start = numeric(), v_end = numeric(),
+                      abs_genome = character(), abs_contig = character(), abs_start = character(), abs_end = character())
   for (k in seq_len(nrow(jobs))) {
     i <- jobs$aln[k]; sd <- jobs$side[k]; gi <- jobs$g[k]
+    # The other genome of the alignment, in which the insertions of this reading are missing
+    go <- if (sd == "a") i %% n + 1L else i
     f <- aln_path(genomes, i)
     hap <- function(x) paste0(opt$output_folder, "/", opt$lib_name, "hap", x, i)
     if (sd == "a" || !file.exists(hap("b"))) {
@@ -649,20 +652,32 @@ parseONEview <- function(genomes) {
           # (B line: start-match > end-match) by the sequence that is there once and twice in this genome,
           # the target site duplication seen from the empty allele (0: no overlap)
           ovall[, ov := pmax(0, s_start - s_end)]
+          # Empty site: where the insertion is missing in the other genome (B line), from the end of the alignment
+          # of one flank to the start of that of the other; the two overlap by the TSD (ov)
           ovret <- rbind(ovret, ovall[, .(name, seq, lx, rx, ov, g = gi, side = sd, contig = v_name,
-                                          v_start = pmin(v_start, v_end), v_end = pmax(v_start, v_end))])
+                                          v_start = pmin(v_start, v_end), v_end = pmax(v_start, v_end),
+                                          abs_genome = genomes[go], abs_contig = as.character(s_name),
+                                          abs_start = format(pmin(s_start, s_end), scientific = FALSE, trim = TRUE),
+                                          abs_end = format(pmax(s_start, s_end), scientific = FALSE, trim = TRUE))])
         }
       
     }
   }
   if (both && nrow(ovret) > 0) {
     # Second reading of each genome (side b): drop the segments that overlap one of the first reading (side a)
-    a <- ovret[side == "a", .(g, contig, a_start = v_start, a_end = v_end)]
+    a <- ovret[side == "a", .(g, contig, a_start = v_start, a_end = v_end, a_name = name)]
     b <- ovret[side == "b"]
     setkey(a, g, contig, a_start, a_end)
     hit <- foverlaps(b[, .(g, contig, v_start, v_end, name)], a, by.x = c("g", "contig", "v_start", "v_end"),
                      type = "any", nomatch = NULL, which = FALSE)
     drop_b <- unique(hit$name)
+    # The segment kept is missing in the previous genome too: the empty site of the one dropped is added to its
+    # own (lists separated by a space; neither genome file names nor contig names hold one)
+    more <- unique(hit[, .(a_name, name)], by = "name")
+    more <- merge(more, b[, .(name, abs_genome, abs_contig, abs_start, abs_end)], by = "name")
+    more <- more[, lapply(.SD, paste, collapse = " "), by = a_name, .SDcols = c("abs_genome", "abs_contig", "abs_start", "abs_end")]
+    j <- match(more$a_name, ovret$name)
+    for (cl in c("abs_genome", "abs_contig", "abs_start", "abs_end")) set(ovret, j, cl, paste(ovret[[cl]][j], more[[cl]]))
     lx(paste("Segments of the second reading (against the previous genome):", nrow(b), "; overlapping one of the first reading, dropped:",
              length(drop_b), "; added:", nrow(b) - length(drop_b)))
     ovret <- ovret[!(side == "b" & name %in% drop_b)]
@@ -1095,13 +1110,14 @@ init_pantera <- function() {
 
 
 # Extracts the polymorphic segments and writes them to all_segments.fa. Returns
-# their flank lengths and empty-site overlap (name, lx, rx, ov), also written to
-# all_segments_flanks.tsv.
+# their flank lengths and empty-site overlap (name, lx, rx, ov) and the genome each is missing from with its
+# empty site there (abs_genome, abs_contig, abs_start, abs_end; with -B, lists separated by a space when it
+# is missing from both neighbours), also written to all_segments_flanks.tsv.
 read_poly <- function(genomes) {
   segments <- parseONEview(genomes)
   segments[, seq := toupper(seq)]
   wfasta(segments[, c("name", "seq")], outf("all_segments.fa"))
-  flanks <- unique(segments[, .(name, lx, rx, ov)], by = "name")
+  flanks <- unique(segments[, .(name, lx, rx, ov, abs_genome, abs_contig, abs_start, abs_end)], by = "name")
   fwrite(flanks, outf("all_segments_flanks.tsv"), sep = "\t")
   flanks
 }
@@ -2655,28 +2671,119 @@ write_copies <- function(tes, loop2, dup_map, genomes) {
   invisible(out)
 }
 
-# With -A, the annotation of each genome (annotations/<genome>.bed, the genome's file name without .fa/.fasta/.fna and
-# .gz): the copies of the accepted families in it, from the copies table (write_copies), so only insertions found
-# as polymorphic, i.e. missing in at least one genome. BED6: contig, start, end, family, score, strand; the score
-# is the per mille of the consensus the copy covers (0 for the copies taken from another cluster, whose
-# consensus positions are not known). A genome with no copy gets an empty file.
+# With -A, the annotation of each genome, in annotations/ (the genome's file name without .fa/.fasta/.fna and
+# .gz), from the copies table (write_copies): only insertions found as polymorphic, i.e. missing in at least one
+# genome. Colours: those of tenote (model/te_class_colors.tsv, one per class).
+#   <genome>.bed   the copies of the accepted families in the genome. BED9: contig, start, end, family, score,
+#                  strand, thickStart, thickEnd, itemRgb; the score is the per mille of the consensus the copy
+#                  covers (0 for the copies taken from another cluster, whose consensus positions are not known).
+#   <genome>.gff3  the same copies (type dispersed_repeat) and the empty sites of the genome (type insertion_site):
+#                  where a copy of another genome is missing in this one. A copy names the genomes it is known to
+#                  be missing from and its empty site in each (absent_in, empty_site); an empty site names the
+#                  genome that has the copy and where (present_in, present_at). Known means compared: each
+#                  genome is aligned with the next one of the list (with -B, with the previous one too), so a
+#                  copy is missing from one genome, or two; nothing is said of the other genomes. An empty site is the
+#                  stretch between the two flanking alignments (the TSD, seen once), or one base. The positions in
+#                  empty_site and present_at are those of the feature in the other genome's GFF3 (1-based, end
+#                  included). Empty sites are in their class colour mixed with white.
+# A genome with no copy gets an empty BED file. Runs replayed (-R, -S) from a run made before 2.3 have no empty
+# sites (all_segments_flanks.tsv without the abs_ columns): the GFF3 then holds the copies only.
 write_annotations <- function(copies, genomes) {
   dir.create(outf("annotations"), showWarnings = FALSE)
-  bed_name <- function(g) paste0(sub("\\.(fa|fasta|fna)$", "", sub("\\.gz$", "", g), ignore.case = TRUE), ".bed")
+  base_name <- function(g) sub("\\.(fa|fasta|fna)$", "", sub("\\.gz$", "", g), ignore.case = TRUE)
+  esc <- function(x) gsub(";", "%3B", gsub("=", "%3D", gsub(",", "%2C", gsub("%", "%25", x, fixed = TRUE), fixed = TRUE),
+                                             fixed = TRUE), fixed = TRUE)
+  pf <- file.path(pantera_code, "model", "te_class_colors.tsv")
+  pal <- if (file.exists(pf)) fread(pf, sep = "\t") else {
+    lx(paste("Class colours not found, annotations in one colour:", pf))
+    data.table(class = "Other", color = "#4D4D4D")
+  }
+  col_of <- function(fam) {                       # hex colour of the top-level class of a family name
+    top <- sub("/.*", "", sub(".*#", "", fam))
+    h <- pal$color[match(top, pal$class)]
+    h[is.na(h)] <- pal$color[match("Other", pal$class)]
+    h
+  }
+  rgb_of <- function(hex, fade = 0) {             # "r,g,b", mixed with white by the fraction fade
+    v <- round((1 - fade) * grDevices::col2rgb(hex) + fade * 255)
+    list(rgb = paste(v[1, ], v[2, ], v[3, ], sep = ","), hex = sprintf("#%02X%02X%02X", v[1, ], v[2, ], v[3, ]))
+  }
   copies <- copy(copies)
   copies[, score := as.integer(round(1000 * (as.numeric(cons_end) - as.numeric(cons_start) + 1) / as.numeric(cons_len)))]
   copies[is.na(score), score := 0L]
   copies[score > 1000L, score := 1000L]
+  copies[, `:=`(start = as.numeric(start), end = as.numeric(end))]
+  # Empty sites of each copy: one row per genome it is missing from
+  sites <- data.table()
+  if (nrow(copies) > 0 && "abs_genome" %in% names(seg_flanks)) {
+    k <- match(paste0(">", copies$segment), seg_flanks$name)
+    ok <- !is.na(k) & !is.na(seg_flanks$abs_genome[k]) & nzchar(seg_flanks$abs_genome[k])
+    sp <- function(cl) strsplit(as.character(seg_flanks[[cl]][k[ok]]), " ", fixed = TRUE)
+    g <- sp("abs_genome")
+    sites <- data.table(i = rep(which(ok), lengths(g)), genome = unlist(g), contig = unlist(sp("abs_contig")),
+                        start = as.numeric(unlist(sp("abs_start"))), end = as.numeric(unlist(sp("abs_end"))))
+    sites <- unique(sites)
+    # as in the GFF3 (1-based, end included): from the first base after one flank to the last before the other,
+    # or the one base at the junction
+    sites[, `:=`(gs = pmax(1, fifelse(end > start, start + 1, start)), ge = pmax(1, end))]
+  }
+  copies[, `:=`(absent_in = "", empty_site = "")]
+  if (nrow(sites) > 0) {
+    ab <- sites[, .(absent_in = paste(esc(genome), collapse = ","),
+                    empty_site = paste0(esc(genome), ":", esc(contig), ":", format(gs, scientific = FALSE, trim = TRUE), "-",
+                                        format(ge, scientific = FALSE, trim = TRUE), collapse = ",")), by = i]
+    set(copies, ab$i, "absent_in", ab$absent_in); set(copies, ab$i, "empty_site", ab$empty_site)
+    sites[, `:=`(family = copies$family[i], strand = copies$strand[i],
+                 present_in = copies$genome[i],
+                 present_at = paste0(copies$genome[i], ":", copies$contig[i], ":", format(copies$start[i] + 1, scientific = FALSE, trim = TRUE),
+                                     "-", format(copies$end[i], scientific = FALSE, trim = TRUE)),
+                 locus = copies$locus[i])]
+    # the same site and family read from several copies (the copies of one locus): one entry
+    sites <- sites[, .(present_in = paste(unique(esc(present_in)), collapse = ","),
+                       present_at = paste(unique(esc(present_at)), collapse = ","),
+                       locus = locus[1]), by = .(genome, contig, start, end, gs, ge, family)]
+  }
+  n_sites <- 0L
   for (g in union(genomes, unique(copies$genome))) {
     bed <- copies[genome == g]
+    setorder(bed, contig, start, end)
+    gff <- data.table()
     if (nrow(bed) > 0) {
-      bed <- bed[, .(contig, start, end, family, score, strand)]
-      setorder(bed, contig, start, end)
+      cl <- col_of(bed$family)
+      c0 <- rgb_of(cl)
+      gff <- bed[, .(contig, source = "panteraGA", type = "dispersed_repeat",
+                     start = format(start + 1, scientific = FALSE, trim = TRUE), end = format(end, scientific = FALSE, trim = TRUE),
+                     score, strand, phase = ".", pos = start,
+                     attr = paste0("ID=copy", seq_len(.N), ";Name=", esc(family),
+                                   fifelse(is.na(cons_start), "", paste0(";Target=", esc(family), " ", cons_start, " ", cons_end, " +")),
+                                   ";class=", esc(sub(".*#", "", family)), ";locus=", esc(locus),
+                                   fifelse(nzchar(absent_in), paste0(";absent_in=", absent_in, ";empty_site=", empty_site), ""),
+                                   ";color=", c0$hex))]
+      bed <- bed[, .(contig, start, end, family, score, strand, thickStart = start, thickEnd = end, itemRgb = c0$rgb)]
     } else bed <- data.table()
-    fwrite(bed, outf("annotations", bed_name(g)), sep = "\t", col.names = FALSE, scipen = 50)
+    fwrite(bed, outf("annotations", paste0(base_name(g), ".bed")), sep = "\t", col.names = FALSE, scipen = 50)
+    es <- if (nrow(sites) > 0) sites[genome == g] else data.table()
+    if (nrow(es) > 0) {
+      setorder(es, contig, start, end)
+      c1 <- rgb_of(col_of(es$family), 0.6)
+      n_sites <- n_sites + nrow(es)
+      gff <- rbind(gff, es[, .(contig, source = "panteraGA", type = "insertion_site",
+                               start = format(gs, scientific = FALSE, trim = TRUE), end = format(ge, scientific = FALSE, trim = TRUE),
+                               score = ".", strand = ".", phase = ".", pos = start,
+                               attr = paste0("ID=site", seq_len(.N), ";Name=", esc(family), ";class=", esc(sub(".*#", "", family)),
+                                             ";locus=", esc(locus), ";present_in=", present_in, ";present_at=", present_at,
+                                             ";color=", c1$hex))])
+    }
+    f <- outf("annotations", paste0(base_name(g), ".gff3"))
+    writeLines("##gff-version 3", f)
+    if (nrow(gff) > 0) {
+      setorder(gff, contig, pos)
+      gff[, pos := NULL]
+      fwrite(gff, f, sep = "\t", col.names = FALSE, append = TRUE, quote = FALSE, scipen = 50)
+    }
   }
-  lx(paste0("Annotations written (annotations/): ", nrow(copies), " copies in ", length(union(genomes, unique(copies$genome))),
-            " genomes"))
+  lx(paste0("Annotations written (annotations/): ", nrow(copies), " copies and ", n_sites, " empty sites in ",
+            length(union(genomes, unique(copies$genome))), " genomes (BED: copies; GFF3: copies and empty sites)"))
 }
 
 # The protein domains of every element of the stats with their positions on its consensus as written in the
