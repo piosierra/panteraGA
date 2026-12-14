@@ -220,6 +220,7 @@ rules_cfg <- list(
   tgca_near_tsd_conf = 0.5, # the same for TG..CA near the ends (tgca_near)
   unknown_tsd_conf = 0.3, # Unknown with an LTR: min TSD confidence to become LTR
   unknown_ltr_min_len = 150, # Unknown: min LTR length to become LTR
+  ltr_inv_max = 20,       # Unknown with TG..CA ends and inverted termini of up to this many bp: LTR without DNA evidence
   tgca_near = 3,          # Unknown left by the TIR and LTR rules: TG within this many bases of the start and CA within
                           #   this many of the end, with the TG..CA TSD conditions, becomes LTR (consensus edges 1-3 bp off)
   split_gap_min = 100,    # DIRS-group calls (Ngaro, PAT): a direct repeat at one end that ends this many to
@@ -3240,6 +3241,13 @@ tsd_fits_class <- function(cls, len, motif) {
   }, NA)
 }
 
+# Does a TSD fit some DNA superfamily with a characteristic one (tsd_fits_class: TA or WW, TWA or TNA or another
+# 2-3 bp, TTAA, 8 bp, 8-11 bp)? Not the 4-6 bp of LTR elements, TTAA apart.
+tsd_fits_dna <- function(len, motif) {
+  sfs <- c("DNA/hAT", "DNA/TcMar", "DNA/PIF-Harbinger", "DNA/PiggyBac", "DNA/MULE", "DNA/CMC")
+  Reduce(`|`, lapply(sfs, function(sf) tsd_fits_class(rep(sf, length(len)), len, motif) %in% TRUE))
+}
+
 # Superfamily of an element's ends: the first and last rules_cfg$ends_len bp of each element (in both
 # orientations) against those of the reference elements (DNA elements with a superfamily from a high or low
 # call). Returns, per element, the class of the best reference (ends_class), its identity over both ends
@@ -3729,6 +3737,39 @@ stats_tes <- function(final, genomes, loop2) {
                     reason = "Unknown to LTR: TG..CA ends and TSD")]
     lx(paste("Unknown elements reclassified as LTR by TG..CA termini and TSD:", sum(tg_ca)))
     
+    # Unknowns with terminal inverted repeats and TG..CA exactly at the ends that the rule above left (no 4-6 bp
+    # TSD, or no copies at all: a FASTA library, -F). LTRs end in short inverted repeats inside their TG..CA, so
+    # the TIR rule below called solo LTRs DNA: of 300 Dfam entries of Danio rerio and 300 curated ones of mouse
+    # classified with -F, 9 solo LTRs became DNA this way, all 9 with TG..CA ends, against none of the 23 DNA
+    # entries the rule called DNA, and none of the 52 elements of a Danio run (5 genomes) it called DNA that match a
+    # Dfam DNA entry over half their length or more. In the whole libraries 857 of 966 solo LTR entries start TG and
+    # end CA and 10 of 954 DNA entries do. Such an element is DNA only with evidence from its copies: a TSD that
+    # fits a DNA superfamily (tsd_fits_dna) in at least call_tsd_conf of them, or ends (ends_superfamily) like
+    # those of an element with that evidence or of a DNA element with a high or low call. Otherwise it is LTR.
+    # It is accepted either way, as before: only the class changes. Only inverted repeats of up to ltr_inv_max bp:
+    # those of the 9 solo LTRs were 8-13 bp, and the 4 Unknowns with TG..CA ends and longer ones in the runs (25, 25,
+    # 75 and 155 bp; Danio, C. elegans) were DNA by their TSD, their relatives or their similarity to a CMC element.
+    tgca_tir <- tes[, is_class(name, "Unknown") & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap &
+                      length <= rules_cfg$ltr_inv_max &
+                      substr(seq, 1, 2) == "TG" & substr(seq, lente - 1, lente) == "CA"] %in% TRUE
+    if (any(tgca_tir)) {
+      dna_tsd <- tgca_tir & tes[, tsd_ok & tsd_l > 0 & tsd_c >= rules_cfg$call_tsd_conf & tsd_fits_dna(tsd_l, tsd_m)] %in% TRUE
+      ids <- te_id(tes$name)
+      ref <- c(ids[dna_tsd], ids[startsWith(te_class(tes$name), "DNA/") & tes$hom_confidence %in% c("high", "low")])
+      rest <- which(tgca_tir & !dna_tsd)
+      like_dna <- rep(FALSE, length(rest))
+      if (length(rest) > 0 && length(ref) > 0) {
+        sel <- c(rest, which(ids %in% ref))
+        es <- ends_superfamily(ids[sel], tes$seq[sel], ref)[seq_along(rest)]
+        like_dna <- es$ends_ident >= rules_cfg$ends_ident & !is.na(es$ends_ref)
+      }
+      to_ltr <- rest[!like_dna]
+      tes[to_ltr, `:=`(name = paste0(te_id(name), "#LTR"), pass = T,
+                       reason = "Unknown to LTR: TG..CA ends and inverted termini")]
+      lx(paste("Unknown elements with terminal inverted repeats of up to", rules_cfg$ltr_inv_max, "bp and TG..CA ends:", sum(tgca_tir), "; DNA by a TSD that fits",
+               "a DNA superfamily:", sum(dna_tsd), "; DNA by ends like those of a DNA element:", sum(like_dna),
+               "; LTR (solo LTRs):", length(to_ltr)))
+    }
     tes[is_class(name, "Unknown") & type == "TIR" & lgap < rules_cfg$end_gap & rgap < rules_cfg$end_gap, `:=`(name = paste0(te_id(name), "#DNA"), pass = T,
         reason = "Unknown to DNA: TIRs")]
     tes[is_class(name, "Unknown") & tsd_l >= rules_cfg$ltr_tsd_min & tsd_l <= rules_cfg$ltr_tsd_max &
