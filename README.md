@@ -42,6 +42,8 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 - `genomes.txt`: a plain text file with the paths to the genomes (FASTA), one per line, at least two. The file names (not the folders) must differ between genomes and have no spaces or `#`: the file name is part of the name of every segment.
 - `mylib`: an identifier appended to the names of the elements in the library.
 
+To classify a library that already exists, without genomes, see [Classifying a library](#classifying-a-library) (`panteraGA -F library.fa`, or `-H` for the output of HiRepEat).
+
 ### Options
 
 | Option | Default | Description |
@@ -71,6 +73,8 @@ panteraGA -g genomes.txt -b mylib -o out -T 16
 | `-d, --debug` | | Keep intermediate files (all segments in `pantera_lib_0.fa`, the loop 1 output in `segments_candidates.fa`, the clusters of each loop in `loop1_clusters.tsv` and `loop2_clusters.tsv` (columns `name` segment, `clus` cluster number, `n` segments in the cluster), the loop 2 consensi before classification (`all_consensi.fa`, named `cluster_<n>`), their table `loop2_consensi.tsv` (copies, loci, TSD, copies per genome, and `cons_s`, `cons_e`: the alignment columns where the consensus starts and ends) and the members of their clusters `loop2_members.tsv` (`name` segment, `locus` first segment of its insertion site, `copy` as in the copies file, and the position of aligned copies inside the consensus columns), the classifier's per-chunk tool outputs in `hmm_classifier/`), and write the loop 2 alignment timing (`loop2_mafft_timing.tsv`; summarise it with `scripts/loop2_timing_summary.R`). A `-d` run can be replayed with `-R` (from loop 2) or `-S` (the structure rules only, from the small `rules_replay/` folder it keeps) |
 | `-R, --replay` | | Folder of an earlier run made with `-d`: start at loop 2 with its clusters (`loop2_clusters.tsv`, `segments_candidates.fa`, `all_segments_flanks.tsv`), skipping the alignments and loop 1. Use the same genome list and options. MMseqs2 linclust gives slightly different clusters in identical runs (about 0.5% of the clusters), so `-R` is the way to get identical results when testing changes to the later steps; the output folder must be another one |
 | `-S, --rules_replay` | | Folder of an earlier run made with `-d`: run the structure rules only, on its classified consensi (its `rules_replay/` folder: the consensi and their clusters, the genome names, the protein domains and the hits of the rules' BLAST searches). No genomes or `-g` are needed and it takes seconds to minutes (a folder made before the searches between elements were changed, in 2.2, has no hits for them: they are searched again, which takes as long as in a full run), so the rules and the options they read (`-e`, `-c`, `-p`) can be tried on runs of any size. It writes the library, stats, copies and domains files (identical to those of the run with the same code and options), not the alignments, so it cannot be exported for Dfam. `rules_replay/` is all it reads: that folder alone can be moved to another computer, inside a folder given to `-S`. `scripts/rule_coverage.R <run folder> ...` counts the elements each rule decides in each run, `scripts/replay_diff.R <run A> <run B>` lists the elements whose acceptance differs between two replays, and `scripts/score_library.R <run folder> <library.fa>` scores a run against a curated library of the species |
+| `-F, --fasta` | | Classify the sequences of a FASTA library instead of building one ([Classifying a library](#classifying-a-library)). `-g` is not needed; `-b` defaults to the file name |
+| `-H, --hirepeat` | | Classify the families of a [HiRepEat](https://github.com/AnantMaheshwari/HiRepEat) run, given its output folder (`<genome>_ltr_output`), with the copies and the TSD that HiRepEat found for each ([Classifying a library](#classifying-a-library)). `-g` is not needed |
 | `-v, --verbose` | | Show log messages on screen |
 | `-V, --version` | | Show the version and exit |
 | `-h, --help` | | Show the options and exit |
@@ -243,6 +247,31 @@ Homology columns of the stats file:
 Confidence: `high` and `low` are the protein rule's confidence (`low`: one domain class below 100 bits, or RH, YR, CHD or HEL alone), TIR + partner of the same superfamily is `high`, TIR alone keeps its own, partner alone is `low`. `weak`: protein calls whose only domain class is shared with other TYPEs (LTR integrase, RNase H or low reverse transcriptase alone, DIRS tyrosine recombinase alone, PLE GIY-YIG alone, envelope alone), and Helitron-end calls; structure must confirm them. panteraGA makes an envelope-only call weak (`homology_notes` `single_domain:ENV`). In cross-validation on curated elements, protein calls were right in 99.98% (high), 99.7% (low) and 72% (weak) of cases.
 
 Domain classes: AP aspartic protease, ATPase, CHD chromodomain, ENDO endonuclease, ENV envelope, GAG capsid, GIY GIY-YIG nuclease, HEL helicase, INT integrase, POLB DNA polymerase B, REP Rep nuclease, RH RNase H, RT reverse transcriptase, TPase DDE transposase, YR tyrosine recombinase.
+
+## Classifying a library
+
+The classifier and the structure rules can be run on a library that already exists, without genomes:
+
+```bash
+panteraGA -F library.fa -o out -T 16          # any FASTA library
+panteraGA -H genome_ltr_output -o out -T 16   # the output folder of a HiRepEat run
+```
+
+Both run the HMM classifier on every sequence and then the same structure rules as a run from genomes (terminal repeats, tails, ORFs, ends shared with other elements of the library, pieces and near-identical copies of other elements). FastGA, svfind, MMseqs2 and MAFFT are not needed. `-b` names the output files (default: the name of the file or folder), and `-p`, `-c`, `-r`, `-d` and `-e` (`-H` only) work as in a run. A library made with `-d` can be replayed with `-S`.
+
+| File | Content |
+|---|---|
+| `<name>-classified.fa` | Every sequence, in the order of the input, named `<its name>#<class>`: its name up to the first space or `#`, and the class given here. Sequences are written on the strand of their protein (or longest ORF), so some are the reverse complement of the input (`reversed` in the stats); letters other than A, C, G, T and N are read as N |
+| `<name>-classified.stats.tsv` | One row per sequence: the [stats file](#stats-file) of a run, with two more columns after `reason`: `input_class`, the class the sequence came with (after `#` in its name, or `class=` in a HiRepEat header), and `reversed` |
+| `<name>-classified.accepted.fa` | The sequences the rules accept (`pass` in the stats) |
+| `<name>-classified.domains.tsv` | The protein domains of each sequence, as in a run |
+
+What each input gives the rules:
+
+- **`-F`, a FASTA file.** There are no copies and no TSDs, so the columns for them are empty and the rules that need them are not applied: an element with a high or low homology call is accepted on the call (a run asks for a TSD or a tail as evidence of its ends), `-e` is not used, and no Unknown is accepted for its number of loci or its TSD. `pass` then says less than in a run: that the sequence has a class with homology or structure behind it and is not a piece or a near-identical copy of another sequence of the file, a satellite or a microsatellite. Every sequence is in `<name>-classified.fa`, accepted or not.
+- **`-H`, a HiRepEat run.** The families are read from `all_rounds/<base>_all_rounds_classified.fasta` (all of them, also those HiRepEat's own classifier did not call LTR) and their members from `<base>_all_rounds_membership.tsv`. The name HiRepEat gives a consensus has its number of copies and its TSD (length, fraction of the copies with it, motif), and the members give the copies per genome when the run had several (`--genome-list`); with these the rules run as in a run from genomes (`TSD_source` is `HiRepEat`). Every copy counts as a locus: HiRepEat finds the copies inside each genome and does not tell one insertion shared by two genomes from two insertions. There is no TSD p-value, no copies file and no alignments.
+
+`scripts/pantera_classify.R -i library.fa -o outdir -L <model/hmm>` runs the HMM classifier alone (the homology call of each sequence, `classification.tsv`), without the structure rules.
 
 ## Element edges, TSDs and partners
 

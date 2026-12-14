@@ -346,6 +346,8 @@ read_pars <- function() {
       "plots",          "P", 0, "logical",   "Draw a plot of each accepted element at the end of the run (plots/; scripts/pantera_plot.R can also be run later)",
       "replay",         "R", 1, "character", "Start at loop 2 with the clusters of an earlier run made with -d (its output folder): reproducible tests of everything after the clustering",
       "rules_replay",   "S", 1, "character", "Run the structure rules only, on the consensi of an earlier run made with -d (its output folder, with rules_replay/); -g is not needed",
+      "fasta",          "F", 1, "character", "Classify the sequences of a FASTA library instead of building one: the HMM classifier and the structure rules, without the rules that need copies or TSDs; -g is not needed, -b defaults to the file name",
+      "hirepeat",       "H", 1, "character", "Classify the families of a HiRepEat run (its output folder, <genome>_ltr_output): as -F, with the copies and the TSD of each family that HiRepEat found; -g is not needed",
       "debug",          "d", 0, "logical",   "Keep intermediate files",
       "verbose",        "v", 0, "logical",   "Show log messages on screen",
       "version",        "V", 0, "logical",   "Show the version and exit",
@@ -359,7 +361,9 @@ read_pars <- function() {
     arg <- ifelse(options_table[, 3] == "1",
                   paste0("<", options_table[, 4], ">"), "")
     cat("panteraGA ", pantera_version, "\n\n",
-        "Usage: panteraGA -g <genomes file> -b <library name> [options]\n\n",
+        "Usage: panteraGA -g <genomes file> -b <library name> [options]\n",
+        "       panteraGA -F <library.fa> [-b <name>] [-o <folder>]        classify a FASTA library\n",
+        "       panteraGA -H <HiRepEat output folder> [-b <name>] [-o <folder>]   classify the families of a HiRepEat run\n\n",
         paste0(sprintf("  -%s, --%-16s %-12s %s",
                        options_table[, 2], options_table[, 1], arg, options_table[, 5]),
                collapse = "\n"),
@@ -385,6 +389,32 @@ read_pars <- function() {
            "panteraGA 2.2.1 or later)")
     }
     if (is.null(opt$genomes)) opt$genomes <- ""
+  }
+
+  # Library mode: classify a FASTA library (-F) or the families of a HiRepEat run (-H). No genomes, no clustering.
+  opt$lib_mode <- ""
+  if (!is.null(opt$fasta) || !is.null(opt$hirepeat)) {
+    if (!is.null(opt$fasta) && !is.null(opt$hirepeat)) stop("[--fasta|-F] and [--hirepeat|-H] cannot be used together")
+    for (o in c("genomes", "replay")) {
+      if (!is.null(opt[[o]])) stop("[--fasta|-F] and [--hirepeat|-H] cannot be used with [--", o, "]")
+    }
+    if (nzchar(opt$rules_replay)) stop("[--fasta|-F] and [--hirepeat|-H] cannot be used with [--rules_replay|-S]")
+    if (!is.null(opt$annotate) || !is.null(opt$plots)) {
+      stop("[--annotate|-A] and [--plots|-P] need a panteraGA run (the plots of a FASTA library: pantera_plot.R -i <file>)")
+    }
+    opt$lib_mode <- if (!is.null(opt$fasta)) "fasta" else "hirepeat"
+    src <- if (opt$lib_mode == "fasta") opt$fasta else opt$hirepeat
+    if (!file.exists(src)) stop("Not found: ", src)
+    if (opt$lib_mode == "fasta" && dir.exists(src)) stop("[--fasta|-F] needs a FASTA file, not a folder: ", src)
+    if (opt$lib_mode == "hirepeat" && !dir.exists(src)) {
+      stop("[--hirepeat|-H] needs the output folder of a HiRepEat run (<genome>_ltr_output), not a file: ", src)
+    }
+    opt[[opt$lib_mode]] <- normalizePath(src)
+    opt$genomes <- ""
+    if (is.null(opt$lib_name)) {
+      stem <- sub("\\.(fa|fasta|fna|fas)(\\.gz)?$", "", basename(opt[[opt$lib_mode]]), ignore.case = TRUE)
+      opt$lib_name <- gsub("[^A-Za-z0-9._-]", "_", sub("_ltr_output$", "", stem))
+    }
   }
 
   if (is.null(opt$genomes)) {
@@ -1014,10 +1044,11 @@ init_pantera <- function() {
   lx(paste("panteraGA", pantera_version, "\n"))
   
   ## Confirm dependencies are available
-  if (!(nchar(Sys.which("mafft")) > 0)) {
+  run_tools <- !nzchar(opt$lib_mode)      # tools of a run from genomes; not needed to classify a library (-F, -H)
+  if (run_tools && !(nchar(Sys.which("mafft")) > 0)) {
     end_pantera("mafft not found")
   }
-  if (!(nchar(Sys.which("FastGA")) > 0)) {
+  if (run_tools && !(nchar(Sys.which("FastGA")) > 0)) {
     end_pantera("FastGA not found")
   }
   # HMM classifier: HMMER, miniprot, Infernal, TRF, BLAST (dustmasker, makeblastdb, blastn)
@@ -1030,16 +1061,16 @@ init_pantera <- function() {
   if (!(nchar(Sys.which("blastn")) > 0)) {
     end_pantera("blastn not found")
   }
-  if (!(nchar(Sys.which("mmseqs")) > 0)) {
+  if (run_tools && !(nchar(Sys.which("mmseqs")) > 0)) {
     end_pantera("mmseqs not found (MMseqs2, clustering)")
   }
-  if (!(nchar(Sys.which("svfind")) > 0)) {
+  if (run_tools && !(nchar(Sys.which("svfind")) > 0)) {
     end_pantera("svfind not found")
   }
-  if (!(nchar(Sys.which("ONEview")) > 0)) {
+  if (run_tools && !(nchar(Sys.which("ONEview")) > 0)) {
     end_pantera("ONEview not found")
   }
-  if (opt$tandem_mask) {
+  if (run_tools && opt$tandem_mask) {
     for (tool in c("FasTAN", "FAtoGDB", "GIXmake")) {
       if (!(nchar(Sys.which(tool)) > 0)) {
         end_pantera(paste(tool, "not found, needed by [--tandem_mask|-t]"))
@@ -1073,6 +1104,19 @@ init_pantera <- function() {
   lx(paste("panteraGA path:", pantera_script))
   lx(paste("HMM libraries:", hmm_libdir(),
            if (file.exists(file.path(hmm_libdir(), "flags", "sp_euk_host.dmnd"))) "(with host proteins)" else ""))
+  if (nzchar(opt$lib_mode)) {
+    lx(paste0("Library to classify (", if (opt$lib_mode == "fasta") "-F, FASTA file" else "-H, HiRepEat run", "): ",
+              opt[[opt$lib_mode]]))
+    lx(paste("Output folder:", opt$output_folder))
+    lx(paste("Threads to use:", opt$threads))
+    lx(paste("Min. copies in one genome to pass:", if (opt$lib_mode == "fasta") "not used (no copies)" else opt$min_copies))
+    lx(paste("Min. polyA length:", opt$min_polya))
+    lx(paste0("Max fraction of Ns in consensi: ", opt$max_cons_ns, " (", rules_cfg$ns_call_factor * opt$max_cons_ns,
+              " for elements with a high or low homology call)"))
+    lx(paste("Debug (keep intermediates):", opt$debug))
+    lx(paste("Random seed:", opt$seed))
+    return(0)
+  }
   lx(paste("Genomes list file:", opt$genomes))
   lx(paste("Output folder:", opt$output_folder))
   lx(paste("Threads to use:", opt$threads))
@@ -1453,10 +1497,23 @@ make_alignments <- function(glist) {
 # kept, so a rules replay has no alignments/ and cannot be exported for Dfam.
 rules_replay_dir <- function(...) outf("rules_replay", ...)
 
+# Output files of the rules. A run from genomes: <lib>-pantera-final.fa (accepted), -pantera-rejected.fa,
+# -pantera-final.stats.tsv, -pantera-domains.tsv. Library mode (-F, -H): <lib>-classified.fa (every sequence),
+# -classified.accepted.fa (those the rules accept), -classified.stats.tsv, -classified.domains.tsv.
+out_name <- function(what) {
+  lib <- nzchar(lib_run$mode)
+  outf(paste0(opt$lib_name, switch(what,
+    final = if (lib) "-classified.accepted.fa" else "-pantera-final.fa",
+    rejected = "-pantera-rejected.fa",
+    all = "-classified.fa",
+    stats = if (lib) "-classified.stats.tsv" else "-pantera-final.stats.tsv",
+    domains = if (lib) "-classified.domains.tsv" else "-pantera-domains.tsv")))
+}
+
 save_rules_inputs <- function(final, genomes, loop2) {
   dir.create(rules_replay_dir(), showWarnings = FALSE)
   saveRDS(list(version = pantera_version, genomes = genomes, final = final, loop2 = loop2,
-               seg_flanks = seg_flanks[name %chin% loop2$members$name]),
+               seg_flanks = seg_flanks[name %chin% loop2$members$name], lib = lib_run),
           rules_replay_dir("inputs.rds"))
   f <- outf("hmm_classifier", "domains.tsv")
   if (file.exists(f)) file.copy(f, rules_replay_dir("domains.tsv"), overwrite = TRUE)
@@ -2832,7 +2889,7 @@ write_domains <- function(tes) {
     setorder(d, ord, start, end)
     d <- d[, ..cols]
   }
-  fwrite(d, outf(paste0(opt$lib_name, "-pantera-domains.tsv")), sep = "\t")
+  fwrite(d, out_name("domains"), sep = "\t")
   lx(paste("Protein domains written for the plots:", nrow(d), "in", uniqueN(d$name), "elements"))
   invisible(d)
 }
@@ -2933,12 +2990,102 @@ cluster_results <- function() {
   list(consensi = cons, members = members)
 }
 
+# Library mode (-F, -H): the sequences to classify, as a table of consensi like that of loop 2 (cluster_results)
+# with no members. Sets lib_run (mode; ids: one row per sequence with idx = its cluster_id, the input order,
+# input_id = its name up to the first space or "#", unique, and input_class = the class it came with, after "#"
+# or, in HiRepEat's headers, in class=). Returns list(loop2, genomes).
+#   -F  a FASTA file: no copies and no TSD (cluster and loci NA, TSD length 0)
+#   -H  the output folder of a HiRepEat run: all_rounds/<base>_all_rounds_classified.fasta (every family, also
+#       those its classifier did not call LTR) and <base>_all_rounds_membership.tsv. The name of a consensus
+#       (CONS_<n>-<length>_clus<copies>_tsdl<TSD length>_tsdc<fraction of copies with it>_tsdm<motif>) gives its
+#       copies and TSD; the members give the copies per genome (member names end in _<genome> when the run had
+#       several genomes, --genome-list). Every copy counts as a locus: HiRepEat finds the copies within each
+#       genome, it does not tell the same insertion in two genomes from two insertions.
+read_library <- function() {
+  src <- opt[[opt$lib_mode]]
+  genomes <- character()
+  if (opt$lib_mode == "hirepeat") {
+    fa_file <- list.files(file.path(src, "all_rounds"), pattern = "_all_rounds_classified\\.fasta$", full.names = TRUE)
+    if (length(fa_file) != 1) {
+      end_pantera(paste0("[--hirepeat|-H] ", src, ": ", length(fa_file), " all_rounds/*_all_rounds_classified.fasta files ",
+                         "(one expected: the output folder of one HiRepEat run)"))
+    }
+  } else {
+    fa_file <- src
+  }
+  if (grepl("\\.gz$", fa_file, ignore.case = TRUE)) {      # a compressed file is read through a plain copy
+    plain <- tempfile(fileext = ".fa")
+    con <- gzfile(fa_file, "rt"); writeLines(readLines(con), plain); close(con)
+    fa <- ffasta(plain)
+    unlink(plain)
+  } else {
+    fa <- ffasta(fa_file)
+  }
+  if (nrow(fa) == 0) end_pantera(paste("No sequences in", fa_file))
+  fa[, header := sub("^>", "", name)]
+  fa[, seq := toupper(gsub("[[:space:]]", "", seq))]
+  n_amb <- sum(grepl("[^ACGTN]", fa$seq))
+  fa[, seq := gsub("[^ACGTN]", "N", seq)]
+  if (n_amb > 0) lx(paste("Sequences with letters other than A, C, G, T and N (read as N):", n_amb))
+  if (any(!nzchar(fa$seq))) {
+    lx(paste("Empty sequences left out:", sum(!nzchar(fa$seq))))
+    fa <- fa[nzchar(seq)]
+    if (nrow(fa) == 0) end_pantera(paste("No sequences in", fa_file))
+  }
+  first <- sub("[[:space:]].*$", "", fa$header)
+  ids <- data.table(idx = seq_len(nrow(fa)), input_id = make.unique(sub("#.*$", "", first), sep = "_"),
+                    input_class = fifelse(grepl("#", first, fixed = TRUE), sub("^[^#]*#", "", first), ""))
+  if (any(!nzchar(ids$input_id))) ids[!nzchar(input_id), input_id := paste0("seq", idx)]
+  if (any(duplicated(ids$input_id))) ids[, input_id := make.unique(input_id, sep = "_")]
+  lx(paste("Sequences to classify:", nrow(fa), "; with a class in their name:", sum(nzchar(ids$input_class))))
+  cons <- data.table(cluster_id = ids$idx, seq = fa$seq, cluster = NA_real_, loci = NA_real_, tsd_l = 0, tsd_c = 0,
+                     tsd_m = "", tsd_p = NA_real_, tsd_v = 0, tsd_f = 0, tsd_s = "", tsd_t = 0, gencount = "##",
+                     cons_s = NA_integer_, cons_e = NA_integer_, aln_cols = NA_integer_, aln_file = "")
+  if (opt$lib_mode == "hirepeat") {
+    cl <- regmatches(fa$header, regexpr("(?<=[[:space:]]class=)[^[:space:]]+", fa$header, perl = TRUE))
+    has <- grepl("[[:space:]]class=[^[:space:]]", fa$header)
+    ids[has, input_class := cl]
+    m <- regmatches(first, regexec("^.*_clus([0-9]+)_tsdl([0-9]+)_tsdc([0-9.]+)_tsdm(.*)$", first))
+    ok <- lengths(m) == 5
+    if (any(!ok)) lx(paste("Consensi whose name has no copies and TSD (_clus_tsdl_tsdc_tsdm):", sum(!ok)))
+    g <- function(k) vapply(m, function(x) if (length(x) == 5) x[k] else NA_character_, "")
+    cons[, `:=`(cluster = as.numeric(g(2)), tsd_l = fcoalesce(as.numeric(g(3)), 0), tsd_c = fcoalesce(as.numeric(g(4)), 0),
+                tsd_m = fcoalesce(g(5), ""), tsd_s = "HiRepEat")]
+    cons[tsd_m == "none" | tsd_l == 0, `:=`(tsd_m = "", tsd_l = 0, tsd_c = 0)]
+    # Copies per genome, from the members
+    beds <- list.files(file.path(src, "all_rounds"), pattern = "_all_rounds_original\\.bed$")
+    genomes <- sub("_all_rounds_original\\.bed$", "", beds)
+    mf <- list.files(file.path(src, "all_rounds"), pattern = "_all_rounds_membership\\.tsv$", full.names = TRUE)
+    mem <- if (length(mf) == 1 && file.size(mf) > 0) {
+      fread(mf, sep = "\t", header = TRUE, colClasses = "character", quote = "")
+    } else data.table(consensus = character(), members = character())
+    if (length(genomes) == 0) genomes <- opt$lib_name
+    gl <- genomes[order(-nchar(genomes))]                        # the longest genome name that ends the member's
+    counts <- lapply(strsplit(mem$members[match(first, mem$consensus)], ",", fixed = TRUE), function(x) {
+      if (length(x) == 0 || all(is.na(x))) return(NULL)
+      gi <- if (length(genomes) == 1) rep(genomes, length(x)) else
+        vapply(x, function(v) { h <- gl[endsWith(v, paste0("_", gl))]; if (length(h)) h[1] else NA_character_ }, "")
+      table(gi[!is.na(gi)])
+    })
+    n_mem <- vapply(counts, function(x) if (is.null(x)) NA_real_ else as.numeric(sum(x)), 0)
+    cons[, cluster := fcoalesce(n_mem, cluster)]
+    cons[, loci := cluster]
+    cons[, gencount := vapply(counts, function(x) if (is.null(x) || length(x) == 0) "##" else
+      paste0("#", paste0(c(rbind(names(x), x)), collapse = "---"), "#"), "")]
+    lx(paste0("HiRepEat run: ", length(genomes), " genome", if (length(genomes) > 1) "s", " (", paste(genomes, collapse = ", "),
+              "); families with their copies: ", sum(!is.na(cons$cluster)), "; with a TSD: ", sum(cons$tsd_l > 0)))
+  }
+  lib_run <<- list(mode = opt$lib_mode, ids = ids)
+  list(loop2 = list(consensi = cons, members = empty_members()), genomes = genomes)
+}
+
 # Classify TE models
 
 
 classify_tes <- function(consensi) {
   final <- copy(consensi)
-  final <- final[!duplicated(final$seq)]
+  # (library mode: every sequence gets its row, identical ones too)
+  if (!nzchar(lib_run$mode)) final <- final[!duplicated(final$seq)]
   final <- final[order(-nchar(seq))]
   final[, name := paste0(">", opt$lib_name, "_", .I)]
   file <- outf(paste0(opt$lib_name, "-consensi.fa"))
@@ -3301,6 +3448,8 @@ stats_tes <- function(final, genomes, loop2) {
       if (q %in% kept) { if (!(pp %in% kept)) { removed <- c(removed, pp); kept <- c(kept, q) }; next }
       removed <- c(removed, q); kept <- c(kept, pp)
     }
+    # Library mode: no sequence is removed (near-identical ones are left to the redundancy rule, with its reason)
+    if (nzchar(lib_run$mode)) { removed <- character(); kept <- character() }
     dups_list <- removed
     dup_map <- data.table(cluster_id = tes$cluster_id[match(removed, tes$name)], kept = te_id(kept))
     te_data_mix <- te_data_mix[!(qseqid %in% dups_list)]
@@ -3542,6 +3691,8 @@ stats_tes <- function(final, genomes, loop2) {
     # accepted elements over 12 kb); none of the 146 LTR elements was a full-length family.
     ends_ev <- tes[, (tsd_ok & tsd_l > 0 & tsd_c >= rules_cfg$call_tsd_conf) %in% TRUE |
                      (sub("/.*", "", te_class(name)) %in% c("LINE", "PLE", "SINE") & (tail3_len > 0 | tr3_relatives > 0))]
+    # A FASTA library (-F) has no copies: there is no TSD to ask for, and the call is enough
+    if (lib_run$mode == "fasta") ends_ev[] <- TRUE
     no_ends <- by_call & !ends_ev
     tes[no_ends, reason := paste0("no rule accepts it; ", hom_evidence, " call without evidence of the element's ends (TSD, tail)")]
     lx(paste("Elements with a high or low call and no structure, not accepted for lack of evidence of their ends:",
@@ -3822,8 +3973,14 @@ stats_tes <- function(final, genomes, loop2) {
   tes <- tes[order(-lente)]
   
   tes[, work_id := te_id(name)]
-  gtab <- rbindlist(lapply(tes$gencount, function(x) {getgenomes(x, genomes)}))
-  gmax <- apply(gtab, 1, max)
+  # (a FASTA library, -F, has no copies: no table of copies per genome, and -e is not applied)
+  if (length(genomes) > 0) {
+    gtab <- rbindlist(lapply(tes$gencount, function(x) {getgenomes(x, genomes)}))
+    gmax <- apply(gtab, 1, max)
+  } else {
+    gtab <- NULL
+    gmax <- rep(Inf, nrow(tes))
+  }
   # -e guards against noise (single-copy structural variants, gene duplications). Exempt: elements with a high
   # or low homology call that a structure rule accepted (not the call alone) and with a usable TSD in at least
   # few_copies_tsd_conf of the copies: whole insertions of a known class found once per genome. (In 5 D. melanogaster
@@ -4030,6 +4187,11 @@ stats_tes <- function(final, genomes, loop2) {
   tes[, short_cls := gsub(".*/", "", cls)]
   tes[, ix := seq_len(.N), by = short_cls]
   tes[, name := paste0(short_cls, "_", ix, "-", opt$lib_name, "#", cls)]
+  # Library mode: each sequence keeps its name, with its class after "#"
+  if (nzchar(lib_run$mode)) {
+    k <- match(tes$cluster_id, lib_run$ids$idx)
+    tes[, `:=`(name = paste0(lib_run$ids$input_id[k], "#", cls), input_class = lib_run$ids$input_class[k])]
+  }
   tes[, fragment_of := name[match(fragment_of, work_id)]]   # container id -> final name
   if (!"partner" %in% names(tes)) tes[, `:=`(partner = NA_character_, partner_type = NA_character_,
                                               partner_ident = NA_real_)]
@@ -4053,7 +4215,7 @@ stats_tes <- function(final, genomes, loop2) {
       if (isTRUE(tes$flipped[k])) rc_alignment(new_aln)   # match the library orientation
     }
   }
-  write_copies(tes, loop2, dup_map, genomes)
+  if (!nzchar(lib_run$mode)) write_copies(tes, loop2, dup_map, genomes)   # (library mode: no copies to place)
   dord <- domain_order(write_domains(tes), tes$name)
   tes[, `:=`(domain_order = dord$domain_order, domain_flag = dord$domain_flag)]
   lx(paste("Elements with a repeated domain or domains on both strands (stats domain_flag):", sum(nzchar(tes$domain_flag))))
@@ -4066,8 +4228,14 @@ stats_tes <- function(final, genomes, loop2) {
   lx(paste("Elements accepted:", nrow(tes[pass == TRUE]), "; rejected:", nrow(tes[pass == FALSE])))
   # The library holds the accepted elements; the rejected ones go to their own file
   # (their reasons are in the stats file, which lists both)
-  wfasta(tes[pass == T, c("name", "seq")], outf(paste0(opt$lib_name, "-pantera-final.fa")))
-  wfasta(tes[pass == F, c("name", "seq")], outf(paste0(opt$lib_name, "-pantera-rejected.fa")))
+  wfasta(tes[pass == T, c("name", "seq")], out_name("final"))
+  if (!nzchar(lib_run$mode)) wfasta(tes[pass == F, c("name", "seq")], out_name("rejected"))
+  # Library mode: every sequence with its class, in the order of the input
+  if (nzchar(lib_run$mode)) {
+    wfasta(tes[order(cluster_id), c("name", "seq")], out_name("all"))
+    cl <- sub("/.*", "", sub("^[^#]*#", "", tes$name))
+    lx(paste("Classes of the", nrow(tes), "sequences:", paste(names(table(cl)), table(cl), collapse = ", ")))
+  }
   tes[, pa := tail3_motif %in% "A" | tail5_motif %in% "A"]   # stats polyA: an A tail (detect_tail) at an end
   # Superfamily suggested by the TSD alone, for DNA elements (stats TSD_superfamily; low confidence, the class is not
   # changed). Over 737 DNA elements with a superfamily call in 14 genome sets the TSD named it right as follows:
@@ -4111,7 +4279,7 @@ stats_tes <- function(final, genomes, loop2) {
                             "ends_match", "ends_identity", "nested", "domain_order", "domain_flag",
                             "orf1", "orf2", "orf3", "maxTR", "maxIR", "self_structure", "Ns")
   
-  stats_data <- cbind(stats_data, gtab)
+  if (!is.null(gtab)) stats_data <- cbind(stats_data, gtab)
   stats_data[,name:=gsub("^>","",name)]
   # The class in the Dfam classification (model/dfam_classes.tsv): its identifier and full path, after `reason`.
   # Non-autonomous elements ("-NA", a class of panteraGA, not of Dfam) take those of their superfamily. Empty for
@@ -4122,8 +4290,19 @@ stats_tes <- function(final, genomes, loop2) {
   stats_data[, `:=`(dfam_id = fcoalesce(dfam[repeatmasker != ""]$dfam_id[kd], ""),
                     dfam_path = fcoalesce(dfam[repeatmasker != ""]$dfam_path[kd], ""))]
   setcolorder(stats_data, c("name", "TE_len", "pass", "reason", "dfam_id", "dfam_path"))
-  stats_data$gen_count <- apply(gtab, 1, function(x) {sum(x > 0)})
-  fwrite(stats_data, outf(paste0(opt$lib_name, "-pantera-final.stats.tsv")),
+  stats_data$gen_count <- if (is.null(gtab)) NA_integer_ else apply(gtab, 1, function(x) {sum(x > 0)})
+  # Library mode: the class each sequence came with and whether it was reverse-complemented, after `reason`; a
+  # FASTA library has no copies and no TSD (empty columns)
+  if (nzchar(lib_run$mode)) {
+    stats_data[, `:=`(input_class = tes$input_class, reversed = tes$flipped %in% TRUE)]
+    setcolorder(stats_data, c("name", "TE_len", "pass", "reason", "input_class", "reversed"))
+    if (lib_run$mode == "fasta") {
+      for (cc in c("TSD_length", "TSD_confidence", "TSD_pvalue", "TSD_svfind", "TSD_svfind_support", "TSD_target_tandem")) {
+        set(stats_data, j = cc, value = NA_real_)
+      }
+    }
+  }
+  fwrite(stats_data, out_name("stats"),
          quote = F, row.names = F, sep = "\t")
 }
 
@@ -4150,7 +4329,7 @@ make_plots <- function() {
 # alignments (.1aln) and tandem/. Without -d, -k keeps the FastGA alignments and tandem/ (the genome databases
 # the alignments are read through).
 cleanup <- function() {
-  lx("Library successfully created.")
+  lx(if (nzchar(lib_run$mode)) "Library classified." else "Library successfully created.")
   if (!opt$debug) {
     unlink(outf("alignments", "cluster_*.fa"))
     unlink(outf(c("pantera_lib_0.fa", "all_segments_flanks.tsv", "segments_candidates.fa")))
@@ -4189,13 +4368,24 @@ RNGkind("L'Ecuyer-CMRG")
 set.seed(opt$seed)
 
 seg_flanks <- data.table(name = character(), lx = numeric(), rx = numeric(), ov = numeric())
+# Library mode (-F, -H; read_library): "" in a run from genomes, else "fasta" or "hirepeat", with the names of
+# the sequences (ids)
+lib_run <- list(mode = "", ids = NULL)
 
 rules_only <- nzchar(opt$rules_replay)
+lib_only <- nzchar(opt$lib_mode)
 if (rules_only) {
   run_step("Rules replay error", {
     rr <- load_rules_inputs()
     genomes <- rr$genomes; seg_flanks <- rr$seg_flanks; loop2 <- rr$loop2; final <- rr$final
+    if (!is.null(rr$lib)) lib_run <- rr$lib
     rm(rr)
+  })
+} else if (lib_only) {
+  run_step("Error reading the library", {
+    rl <- read_library()
+    genomes <- rl$genomes; loop2 <- rl$loop2
+    rm(rl)
   })
 } else if (nzchar(opt$replay)) {
   run_step("Replay error", genomes <- replay_inputs())
@@ -4211,12 +4401,12 @@ if (rules_only) {
 # do not sort the whole table each time (mult = "first" keeps the first row of a name, setkey being stable)
 setkey(seg_flanks, name)
 
-if (!nzchar(opt$replay) && !rules_only) {
+if (!nzchar(opt$replay) && !rules_only && !lib_only) {
   run_step("Error round 1", find_repeats())
 }
 
 if (!rules_only) {
-  run_step("Error round 2", loop2 <- cluster_results())
+  if (!lib_only) run_step("Error round 2", loop2 <- cluster_results())
   run_step("Error Classification", final <- classify_tes(loop2$consensi))
 }
 if (opt$debug) {

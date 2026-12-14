@@ -41,6 +41,39 @@ PATH="$ENV_PREFIX/bin:$PATH" PANTERA_HOME="$(ls -d "$ENV_PREFIX"/share/panteraga
 n=$(find "$OUT/plots_fasta" -type f 2>/dev/null | wc -l)
 if [ "$n" -eq 0 ] || grep -q "without domains" "$OUT/plots_fasta.log"; then cat "$OUT/plots_fasta.log" >&2; echo "FAIL plots from a FASTA file: none, or without domains" >&2; exit 1; fi
 echo "ok   plots fasta  $n files, domains searched"
+# A FASTA library alone (-F): the library of the run, classified again without its copies and TSDs. Every sequence
+# must come back, with its name, and nearly all with the class the run gave them.
+scripts/run_dev.sh -F "$OUT/test-pantera-final.fa" -b testlib -o "$OUT.lib" -T "$THREADS" -d
+"$ENV_PREFIX/bin/Rscript" -e '
+  suppressPackageStartupMessages(library(data.table)); a <- commandArgs(TRUE)
+  s <- fread(file.path(a[1], "testlib-classified.stats.tsv"), sep = "\t", quote = "")
+  n_in <- sum(startsWith(readLines(a[2]), ">")); n_fa <- sum(startsWith(readLines(file.path(a[1], "testlib-classified.fa")), ">"))
+  same <- sum(sub("^[^#]*#", "", s$name) == s$input_class)
+  ok <- nrow(s) == n_in && n_fa == n_in && same >= 0.9 * n_in && all(is.na(s$loci)) &&
+    setequal(s$name, sub("^>", "", grep("^>", readLines(file.path(a[1], "testlib-classified.fa")), value = TRUE)))
+  cat(if (ok) "ok  " else "FAIL", "library -F  ", nrow(s), "of", n_in, "sequences classified,", same, "with the class of the run\n")
+  if (!ok) quit(status = 1)' "$OUT.lib" "$OUT/test-pantera-final.fa"
+# ... and its rules replay (-S) must give the same files
+scripts/run_dev.sh -b testlib -o "$OUT.lib.rules" -T "$THREADS" -S "$OUT.lib"
+for f in testlib-classified.stats.tsv testlib-classified.fa testlib-classified.accepted.fa testlib-classified.domains.tsv; do
+  if ! cmp -s "$OUT.lib/$f" "$OUT.lib.rules/$f"; then echo "FAIL rules replay of -F: $f differs" >&2; exit 1; fi
+done
+echo "ok   library -S   4 files equal to those of the -F run"
+# The families of a HiRepEat run (-H): test/hirepeat, part of a real output folder. Copies, copies per genome and
+# TSD must be those HiRepEat gives.
+scripts/run_dev.sh -H test/hirepeat -b testhre -o "$OUT.hre" -T "$THREADS"
+"$ENV_PREFIX/bin/Rscript" -e '
+  suppressPackageStartupMessages(library(data.table)); a <- commandArgs(TRUE)
+  s <- fread(file.path(a[1], "testhre-classified.stats.tsv"), sep = "\t", quote = "")
+  m <- fread("test/hirepeat/all_rounds/genomes_all_rounds_membership.tsv", sep = "\t")
+  k <- match(sub("#.*", "", s$name), m$consensus); mem <- strsplit(m$members[k], ",")
+  ok <- nrow(s) == nrow(m) && !anyNA(k) && all(s$cluster_size == lengths(mem)) &&
+    all(s$Amel == vapply(mem, function(x) sum(endsWith(x, "_Amel")), 0L)) &&
+    all(s$Amau == vapply(mem, function(x) sum(endsWith(x, "_Amau")), 0L)) &&
+    all(s$TSD_length == as.integer(sub("_.*", "", sub(".*_tsdl", "", s$name)))) &&
+    all(startsWith(s$input_class, "LTR")) && all(startsWith(sub("^[^#]*#", "", s$name), "LTR"))
+  cat(if (ok) "ok  " else "FAIL", "library -H  ", nrow(s), "families,", sum(s$cluster_size), "copies in 2 genomes,", sum(s$TSD_length > 0), "with a TSD\n")
+  if (!ok) quit(status = 1)' "$OUT.hre"
 # The structure rules alone, on what the run kept in rules_replay/ (-d), must give the same files
 scripts/run_dev.sh -b test -o "$OUT.rules" -T "$THREADS" -S "$OUT"
 for f in test-pantera-final.stats.tsv test-pantera-final.fa test-pantera-rejected.fa test-pantera-copies.tsv test-pantera-domains.tsv; do
