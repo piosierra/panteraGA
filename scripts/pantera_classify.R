@@ -971,7 +971,12 @@ hc_combine <- function(all, P, Ti, H, S, PA, fl, host) {
       sb <- if (tir && nz(Tm$sub[k])) Tm$sub[k] else if (nzchar(pcall) && lab == pcall) g(PAm$partner_sub[k]) else ""
       if (nzchar(sb)) { o$sub <- sb; o$sub_source <- if (tir && nz(Tm$sub[k])) "TIR" else "partner" }
     } else if (hel) { lab <- hl; ev <- "Helitron"; conf <- "weak" }
-    else if (startsWith(sc, "SINE/")) { lab <- sc; ev <- "SINE"; conf <- if (nz(Sm$confidence[k])) Sm$confidence[k] else "low" }
+    else if (startsWith(sc, "SINE/")) {
+      lab <- sc; ev <- "SINE"; conf <- if (nz(Sm$confidence[k])) Sm$confidence[k] else "low"
+      # a call from a match to the body of a model alone, without the head of its type: the fraction of the element
+      # the match covers goes in the notes (panteraGA takes the call as weak when it is small)
+      if (!nz(Sm$head_model[k])) notes <- c(notes, paste0("SINE_body_only:", Sm$coverage[k]))
+    }
     else { lab <- ""; ev <- ""; conf <- "none" }
     o$label <- lab; o$evidence <- ev; o$confidence <- conf
     f <- character()

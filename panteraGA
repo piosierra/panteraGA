@@ -220,6 +220,7 @@ rules_cfg <- list(
   tgca_near_tsd_conf = 0.5, # the same for TG..CA near the ends (tgca_near)
   unknown_tsd_conf = 0.3, # Unknown with an LTR: min TSD confidence to become LTR
   unknown_ltr_min_len = 150, # Unknown: min LTR length to become LTR
+  sine_body_cover = 1/3,  # SINE call from the body of a model alone: weak when it covers less than this of an element with no tail
   ltr_inv_max = 20,       # Unknown with TG..CA ends and inverted termini of up to this many bp: LTR without DNA evidence
   tgca_near = 3,          # Unknown left by the TIR and LTR rules: TG within this many bases of the start and CA within
                           #   this many of the end, with the TG..CA TSD conditions, becomes LTR (consensus edges 1-3 bp off)
@@ -1529,6 +1530,12 @@ load_rules_inputs <- function() {
     dir.create(outf("hmm_classifier"), showWarnings = FALSE)
     file.copy(f, outf("hmm_classifier", "domains.tsv"), overwrite = TRUE)
   }
+  # Calls that later versions take as weak, for runs made before (no change in a run that already has them)
+  fin <- copy(rr$final)
+  fin[, Prediction := sub("^[^#]*#", "", name)]
+  fin <- weak_low_sine(fin)
+  fin[, name := paste0(sub("#.*$", "", name), "#", Prediction)][, Prediction := NULL]
+  rr$final <- fin
   rr
 }
 
@@ -3114,6 +3121,7 @@ classify_tes <- function(consensi) {
   final[is.na(Prediction), `:=`(Prediction = "Unknown", hom_label = "none", hom_confidence = "none", hom_ends = "")]
   lx(paste("Classified:", paste(names(table(final$hom_confidence)), table(final$hom_confidence), collapse = ", ")))
   final <- final[order(-nchar(seq))]
+  final <- weak_low_sine(final)
   # Working name: unique id + class. Final names are set at the end of stats_tes().
   final[, name := paste0(name, "#", Prediction)]
   if (opt$debug) fwrite(final, paste0(file, ".statspre"), sep = "\t")
@@ -3170,6 +3178,32 @@ hom_columns <- function(hc, lmap) {
 # taken up by other LTR elements, and class III ERVs (ERVL), the label it gave in Bombina variegata, mostly lack
 # one. Structure must confirm it, like the other single-domain calls. h: homology columns (hom_domains,
 # hom_confidence, hom_notes).
+# A SINE call from a match to the body of a SINE model alone, without the promoter head of its type (the classifier
+# notes it: SINE_body_only:<fraction of the element the match covers>), is weak when the match covers less than
+# rules_cfg$sine_body_cover of the element and the element has no tail: most of the element is then something
+# else, and its class is Unknown for the structure rules to decide. In a run of 6 mouse genomes, 4 solo LTRs of IAP
+# (420-468 bp, IAPLTR2a2 over their whole length) were accepted as SINEs on a match over 16-18% of them, while 11
+# near-identical consensi without the call were LTR/ERVK-NA by their termini; in 5 Danio rerio genomes, 5 LTRs of
+# DIRS elements (29-32%) and 2 L2 pieces (13-18%). SINE families of Eledone cirrhosa with the same kind of call
+# (180-190 bp, up to 397 loci) are covered over 37-63%, and the calls with a head over 36% or more in 5 runs.
+# final: consensi with the homology columns and the class in Prediction (sequences not yet oriented: a tail at
+# either end counts). Runs made before the classifier wrote the note are not changed.
+weak_low_sine <- function(final) {
+  cov <- suppressWarnings(as.numeric(sub(".*SINE_body_only:([0-9.]+).*", "\\1", final$hom_notes)))
+  cov[!grepl("SINE_body_only:", final$hom_notes, fixed = TRUE)] <- NA
+  low <- which(final$hom_evidence %in% "SINE" & startsWith(final$Prediction, "SINE") & !is.na(cov) &
+                 cov < rules_cfg$sine_body_cover)
+  if (length(low) == 0) return(final)
+  tail <- vapply(final$seq[low], function(x) {
+    detect_tail(x, min_len = opt$min_polya)$tail_len > 0 || detect_tail(rc(x), min_len = opt$min_polya)$tail_len > 0
+  }, NA)
+  weak <- low[!tail]
+  lx(paste0("SINE calls from the body of a model alone that covers under ", round(100 * rules_cfg$sine_body_cover),
+            "% of the element: ", length(low), " ; without a tail, taken as weak (class Unknown): ", length(weak)))
+  if (length(weak) > 0) final[weak, `:=`(Prediction = "Unknown", hom_confidence = "weak")]
+  final
+}
+
 weak_single_env <- function(h) {
   env <- which(h$hom_domains %in% "ENV" & h$hom_confidence %in% c("high", "low"))
   if (length(env) > 0) {
