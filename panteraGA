@@ -1757,37 +1757,46 @@ min_run_length <- function(x) {
                                      ifelse(x <= 20, 3, 2))))))
 }
 
-# Raw element edges from conservation alone: the start of the first run of conserved
-# columns long enough for this number of sequences, and the end of the block it
-# belongs to. Gaps of up to small_gap columns (single-base dropouts inside a solid
-# block) are always bridged. Larger gaps are bridged only if enough conservation
-# follows within `lookahead` columns: this crosses real internal insertions of any
-# length (needed for an LTR/Gypsy element with a ~700 bp low-conservation stretch)
-# but not a lone coincidental match downstream (a LINE alignment had an unrelated
-# 6 bp conserved stretch ~220 bp past its true end). Returns NULL without such a run.
+# Raw element edges from conservation alone: the block of conserved columns with the most conserved columns.
+# A run of conserved columns counts when it is long enough for this number of sequences (min_run_length).
+# Consecutive runs belong to one block when the gap between them is of up to small_gap columns (single-base
+# dropouts inside a solid block), or when there is enough conservation on both sides of the gap: at least
+# min_cluster_total conserved columns in the runs that start within `lookahead` columns after it, and as many in
+# the runs that end within `lookahead` columns before it. This crosses real internal insertions of any length
+# (needed for an LTR/Gypsy element with a ~700 bp low-conservation stretch) but not a lone coincidental match
+# beyond either end (a LINE alignment had an unrelated 6 bp conserved stretch ~220 bp past its true end).
+# The block returned is the one with the most conserved columns, not the first one: with many sequences the
+# run needed is short (3 columns from 14 sequences, 2 from 21), and the first run of an alignment is often a
+# coincidence in a flank or in a gappy stretch. In six Mus musculus genomes a run of 3 columns in the left
+# flank of an 800 bp LTR (RLTR13C2, 14 loci) took the block 125 columns into the flank, which left 165 columns
+# outside it (min_trimmed: 180) and the family was dropped as a segmental duplication; in 503 full-length L1
+# the first run was a pair of columns with nothing conserved in the next 1,000, and the block was those 2
+# columns. Returns NULL without a run.
 raw_edges <- function(consstring, nseqs) {
   run_len <- min_run_length(nseqs)
-  cons_s <- stri_locate_first_fixed(consstring, paste0(rep(1, run_len), collapse = ""))[1]
-  if (is.na(cons_s)) return(NULL)
   x <- as.numeric(strsplit(consstring, "")[[1]])
   rl <- rle(x)
   run_ends   <- cumsum(rl$lengths)
   run_starts <- run_ends - rl$lengths + 1
   solid <- which(rl$values == 1 & rl$lengths >= run_len)
-  j <- match(solid[which(run_starts[solid] <= cons_s & run_ends[solid] >= cons_s)], solid)
-  cons_e <- run_ends[solid[j]]
-  while (j < length(solid)) {
-    gap <- run_starts[solid[j + 1]] - run_ends[solid[j]] - 1
-    if (gap > edges_cfg$small_gap) {
-      window_end <- run_ends[solid[j]] + edges_cfg$lookahead
-      idx_ahead <- solid[solid > solid[j]]
-      idx_ahead <- idx_ahead[run_starts[idx_ahead] <= window_end]
-      if (sum(rl$lengths[idx_ahead]) < edges_cfg$min_cluster_total) break
-    }
-    j <- j + 1
-    cons_e <- run_ends[solid[j]]
-  }
-  c(cons_s, cons_e)
+  if (length(solid) == 0) return(NULL)
+  st <- run_starts[solid]; en <- run_ends[solid]; ln <- rl$lengths[solid]
+  n <- length(solid)
+  if (n == 1) return(c(st, en))
+  # conserved columns in the runs that start within lookahead after each run, and in those that end within
+  # lookahead before the next one (prefix sums: no loop over pairs of runs)
+  cs <- c(0, cumsum(ln))
+  ahead_last <- findInterval(en[-n] + edges_cfg$lookahead, st)             # last run starting in the window
+  ahead <- cs[ahead_last + 1] - cs[seq_len(n - 1) + 1]
+  behind_first <- findInterval(st[-1] - edges_cfg$lookahead - 1, en) + 1   # first run ending in the window
+  behind <- cs[seq_len(n - 1) + 1] - cs[behind_first]
+  gap <- st[-1] - en[-n] - 1
+  linked <- gap <= edges_cfg$small_gap |
+    (ahead >= edges_cfg$min_cluster_total & behind >= edges_cfg$min_cluster_total)
+  block <- cumsum(c(TRUE, !linked))
+  tot <- tapply(ln, block, sum)
+  b <- as.integer(names(tot)[which.max(tot)])                              # ties: the first block
+  c(min(st[block == b]), max(en[block == b]))
 }
 
 ## ---- TSD caller ---------------------------------------------------------------
