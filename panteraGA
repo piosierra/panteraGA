@@ -620,11 +620,21 @@ parseONEview <- function(genomes) {
     f <- aln_path(genomes, i)
     hap <- function(x) paste0(opt$output_folder, "/", opt$lib_name, "hap", x, i)
     if (sd == "a" || !file.exists(hap("b"))) {
-      st <- system2("svfind", args = c("-x", svfind_flank, "-s", min(50, opt$min_size), "-f", opt$flanking,
+      # -q 0: no sequence around the empty site (Q line, not used here). With the default 30 bp svfind 1.0 stops
+      # (FATAL ERROR: terminal sequence start ... exceeds sequence length) at an empty site within 30 bp of the
+      # end of a contig of the other genome, as in assemblies of thousands of contigs
+      sv_err <- tempfile("svfind_", tmpdir = opt$output_folder, fileext = ".err")
+      st <- system2("svfind", args = c("-x", svfind_flank, "-s", min(50, opt$min_size), "-f", opt$flanking, "-q", 0,
                                        "-a", shQuote(hap("a")), "-b", shQuote(hap("b")), shQuote(f)),
-                    stdout = FALSE, stderr = FALSE)
+                    stdout = FALSE, stderr = sv_err)
       # a failure left no insertion files, and the run went on as if the alignment had no insertions
-      if (st != 0) end_pantera(paste0("svfind failed (exit status ", st, ") on ", f))
+      if (st != 0) {
+        msg <- grep("FATAL|rror", readLines(sv_err, warn = FALSE), value = TRUE)
+        unlink(sv_err)
+        end_pantera(paste0("svfind failed (exit status ", st, ") on ", f,
+                           if (length(msg) > 0) paste0(": ", msg[length(msg)]) else ""))
+      }
+      unlink(sv_err)
     }
     if (file.exists(hap(sd)) && file.size(hap(sd))>0) {
       ov <- fread(cmd = paste0("ONEview ", hap(sd)), fill = T)
