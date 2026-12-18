@@ -195,6 +195,9 @@ rules_cfg <- list(
                           #   13 full-length L1 (6.1-6.8 kb, up to 505 loci) were contained in L1 of 6.5-7.4 kb
                           #   found at 5-16 loci, longer by promoter monomers: the L1 of the library were its
                           #   rarest variants.
+  loci_z = 2,             # internal deletion variants: the whole element is at more loci when the two counts differ
+                          #   by more than this many times the standard error of their difference, the square root
+                          #   of their sum (209 loci against 192 are the same support; 134 against 18 are not)
   contain_longest_classes = c("LINE", "LTR", "PLE", "RC"), # containers that are the whole element whatever the
                           #   support of the piece (5' truncated copies outnumber the whole LINE). A container of
                           #   another class holds only pieces (not versions of its length), found at no more
@@ -2335,6 +2338,25 @@ find_edges_tsd <- function(alim, cMatrix, cons_s_raw, cons_e_raw, ncols) {
        sv_len = sv_len, sv_frac = sv_frac, src = "flanks", tandem = tandem)
 }
 
+# Bases of an element covered by its matches to another one taken in the same order in both (the best chain).
+# qs, qe: starts and ends of the matches in the element; s1, s2: in the other one, on the strand of the matches
+# (negated for the minus strand, so that they grow along the element). A repeat of the other element (its two
+# LTRs) gives matches out of order: the chain takes the ones in order. Returns the bases covered (cov) and the
+# matches of the chain (i).
+chain_cover <- function(qs, qe, s1, s2) {
+  o <- order(qs, qe); qs <- qs[o]; qe <- qe[o]; s1 <- s1[o]; s2 <- s2[o]
+  n <- length(qs); best <- qe - qs + 1; prev <- integer(n)
+  if (n > 1) for (i in 2:n) {
+    j <- which(qs[seq_len(i - 1)] < qs[i] & qe[seq_len(i - 1)] < qe[i] & s1[seq_len(i - 1)] < s1[i] & s2[seq_len(i - 1)] < s2[i])
+    if (length(j) == 0) next
+    tot <- best[j] + pmax(0, qe[i] - pmax(qs[i], qe[j] + 1) + 1)
+    if (max(tot) > best[i]) { best[i] <- max(tot); prev[i] <- j[which.max(tot)] }
+  }
+  k <- which.max(best); cov <- best[k]; idx <- k
+  while (prev[k] > 0) { k <- prev[k]; idx <- c(k, idx) }
+  list(cov = cov, i = o[idx])
+}
+
 # Partner calls for Unknown elements (see na_cfg). hits: BLAST hits between different elements (stats_tes
 # te_data_mix: qseqid, sseqid, pident, length, qstart, qend, sstart, send, lente.x, lente.y). el: work id
 # (wid), current class (cls), sequence (seq), structure type and length (type, length) of every element.
@@ -4327,6 +4349,54 @@ stats_tes <- function(final, genomes, loop2) {
     }
     lx(paste("Accepted elements rejected as redundant with another accepted one:", length(removed)))
   }
+
+  ## Internal deletion variants: an accepted element that is a longer accepted element of its class with pieces
+  ## missing inside. Its matches to the longer one, in the same order in both (chain_cover), cover contain_cover of
+  ## it at contain_ident or more and reach both ends of both elements (anchor_end), and it is found at fewer loci (loci_z).
+  ## Containment asks for one match over contain_cover of the shorter element, which a truncated copy or a fragment
+  ## gives and a copy with a deletion does not (one match on each side of it); the internal-deletion and
+  ## non-autonomous calls are for Unknowns, and these keep the protein call of the whole element. A derivative found
+  ## at as many loci as the whole element, or more (a non-autonomous family, or two forms of one element), stays. In 89 D. melanogaster genomes 63 accepted
+  ## elements were roo (9,092 bp): all with both LTRs, 0.2-1.5% from the canonical sequence, 58 of them with
+  ## deletions of 53 bp to 7.4 kb at different places, at 2-18 loci each, beside the whole element at 134 loci.
+  n_deriv <- 0
+  if (exists("te_data_mix", inherits = FALSE) && nrow(te_data_mix) > 0 && sum(tes$pass) > 1) {
+    acc <- tes$work_id[tes$pass]
+    dh <- te_data_mix[pident >= rules_cfg$contain_ident & lente.x < lente.y,
+                      .(q = te_id(qseqid), s = te_id(sseqid), pident, length, qstart, qend, sstart, send,
+                        ql = lente.x, sl = lente.y)]
+    dh <- dh[q %in% acc & s %in% acc]
+    if (nrow(dh) > 0) {
+      iq <- match(dh$q, tes$work_id); is <- match(dh$s, tes$work_id)
+      lo <- function(i) fifelse(is.na(tes$loci[i]), 0, as.numeric(tes$loci[i]))
+      dh[, `:=`(qloci = lo(iq), sloci = lo(is))]
+      dh <- dh[top_cls[iq] == top_cls[is] & sloci - qloci > rules_cfg$loci_z * sqrt(sloci + qloci)]
+    }
+    if (nrow(dh) > 0) {
+      dh[, plus := send >= sstart]
+      e <- rules_cfg$anchor_end
+      dp <- dh[, {
+        s1 <- if (plus[1]) pmin(sstart, send) else -pmax(sstart, send)
+        s2 <- if (plus[1]) pmax(sstart, send) else -pmin(sstart, send)
+        ch <- chain_cover(qstart, qend, s1, s2); i <- ch$i
+        .(cov = ch$cov / ql[1], n = length(i),
+          ends = min(qstart[i]) <= e && max(qend[i]) > ql[1] - e &&
+            min(pmin(sstart, send)[i]) <= e && max(pmax(sstart, send)[i]) > sl[1] - e,
+          sl = sl[1], sloci = sloci[1])
+      }, by = .(q, s, plus)]
+      # the whole element at the most loci first, then the longest: an element that is itself a variant is settled
+      # before it could be the whole element of another
+      dp <- dp[cov >= rules_cfg$contain_cover & ends][order(-sloci, -sl)]
+      for (i in seq_len(nrow(dp))) {
+        j <- match(dp$q[i], tes$work_id); k <- match(dp$s[i], tes$work_id)
+        if (!tes$pass[j] || !tes$pass[k]) next
+        set(tes, j, c("pass", "reason", "container"),
+            list(FALSE, "internal deletion variant of {container}", dp$s[i]))
+        n_deriv <- n_deriv + 1
+      }
+    }
+  }
+  lx(paste("Accepted elements rejected as internal deletion variants of an accepted element at more loci:", n_deriv))
 
   # A longer version (or its duplicate) whose element was rejected in turn, as redundant or as a longer version,
   # names the accepted element at the end of the chain
