@@ -620,11 +620,8 @@ parseONEview <- function(genomes) {
     f <- aln_path(genomes, i)
     hap <- function(x) paste0(opt$output_folder, "/", opt$lib_name, "hap", x, i)
     if (sd == "a" || !file.exists(hap("b"))) {
-      # -q 0: no sequence around the empty site (Q line, not used here). With the default 30 bp svfind 1.0 stops
-      # (FATAL ERROR: terminal sequence start ... exceeds sequence length) at an empty site within 30 bp of the
-      # end of a contig of the other genome, as in assemblies of thousands of contigs
       sv_err <- tempfile("svfind_", tmpdir = opt$output_folder, fileext = ".err")
-      st <- system2("svfind", args = c("-x", svfind_flank, "-s", min(50, opt$min_size), "-f", opt$flanking, "-q", 0,
+      st <- system2("svfind", args = c("-x", svfind_flank, "-s", min(50, opt$min_size), "-f", opt$flanking,
                                        "-a", shQuote(hap("a")), "-b", shQuote(hap("b")), shQuote(f)),
                     stdout = FALSE, stderr = sv_err)
       # a failure left no insertion files, and the run went on as if the alignment had no insertions
@@ -632,7 +629,11 @@ parseONEview <- function(genomes) {
         msg <- grep("FATAL|rror", readLines(sv_err, warn = FALSE), value = TRUE)
         unlink(sv_err)
         end_pantera(paste0("svfind failed (exit status ", st, ") on ", f,
-                           if (length(msg) > 0) paste0(": ", msg[length(msg)]) else ""))
+                           if (length(msg) > 0) paste0(": ", msg[length(msg)]) else "",
+                           if (any(grepl("exceeds sequence length", msg)))
+                             paste0(". A genome of this alignment has letters other than A, C, G, T and N and its ",
+                                    "database was made before they were replaced: delete the alignments (.1aln) of ",
+                                    "both genomes and their files in ", tandem_dir(), ", and run again") else ""))
       }
       unlink(sv_err)
     }
@@ -1242,12 +1243,43 @@ tandem_dir <- function() outf("tandem")
 
 tandem_gdb <- function(g) file.path(tandem_dir(), paste0(genome_stem(g), ".1gdb"))
 
+# Letters other than A, C, G, T and N (IUPAC ambiguity codes, U) in a genome: FastGA keeps them in its database as
+# a base, and svfind (alntools 1.0), which reads the insertions from the FASTA file, drops them. Every position of
+# a contig after such a letter is then shifted in what svfind extracts, and it stops at the first insertion whose
+# empty site falls past the shortened end of a contig (FATAL ERROR: terminal sequence start ... exceeds sequence
+# length). A genome with such letters is aligned and read from a copy in the tandem folder (<genome>.fa) with each
+# replaced by one of the bases it stands for, so both programs see the same sequence, of the same length:
+# coordinates are those of the genome given. Returns the file to use: the genome, or its copy.
+clean_genome <- function(g) {
+  clean <- file.path(tandem_dir(), paste0(genome_stem(g), ".fa"))
+  if (file.exists(clean)) return(clean)
+  other <- function(f) {
+    as.numeric(trimws(system(paste0("gzip -cdf ", shQuote(f), " | grep -v '^>' | tr -d 'ACGTNacgtn\n\r' | wc -c"),
+                             intern = TRUE)))
+  }
+  n <- other(g)
+  if (length(n) != 1 || is.na(n)) end_pantera(paste0("Could not read ", g))
+  if (n == 0) return(g)
+  dir.create(tandem_dir(), showWarnings = FALSE)
+  status <- system(paste0("gzip -cdf ", shQuote(g),
+                          " | sed '/^>/!y/RYKMSWBDHVUrykmswbdhvu/ACGACACAAATacgacacaaat/' > ", shQuote(clean)))
+  left <- if (status == 0) other(clean) else NA
+  if (is.na(left) || left > 0) {
+    unlink(clean)
+    end_pantera(paste0(g, " has letters that are not bases or IUPAC codes (", left, " after replacing those): ",
+                       "svfind drops them and reads every insertion after them shifted"))
+  }
+  lx(paste0("  ", basename(g), ": ", format(n, big.mark = ","), " letters other than A, C, G, T and N (IUPAC codes) ",
+            "replaced by one of their bases in the copy that is aligned (", clean, ")"))
+  clean
+}
+
 # Makes the GDB of genome g in the tandem folder, if not there yet. Returns its path.
 make_gdb <- function(g) {
   gdb <- tandem_gdb(g)
   if (!file.exists(gdb)) {
     dir.create(tandem_dir(), showWarnings = FALSE)
-    status <- system(paste("FAtoGDB", shQuote(g), shQuote(gdb)))
+    status <- system(paste("FAtoGDB", shQuote(clean_genome(g)), shQuote(gdb)))
     if (status != 0 || !file.exists(gdb)) {
       end_pantera(paste0("FAtoGDB failed on ", g, " (exit status ", status, ")"))
     }
@@ -1488,6 +1520,14 @@ make_alignments <- function(glist) {
     if (any(todo)) {
       lx(paste0("Tandem masking took ",
                 round(as.numeric(difftime(Sys.time(), t_all, units = "secs"))), " s"))
+    }
+  } else {
+    # Without the masking FastGA makes its databases from the FASTA files: of the copy for a genome with letters
+    # other than bases (clean_genome), when an alignment of that genome is still to be made
+    for (k in 1:lgenomes) {
+      if (!file.exists(aln_path(genomes, k)) || !file.exists(aln_path(genomes, if (k > 1) k - 1 else lgenomes))) {
+        sources[k] <- clean_genome(genomes[k])
+      }
     }
   }
   # Ring of pairwise alignments: 1 vs 2, 2 vs 3, ..., last vs 1
