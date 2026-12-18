@@ -3568,6 +3568,12 @@ stats_tes <- function(final, genomes, loop2) {
     anch <- te_data_mix[lente.x < lente.y & length / lente.x >= rules_cfg$anchor_cover &
                           pident >= rules_cfg$anchor_ident &
                           pmax(sstart, send) >= lente.y - t3c - rules_cfg$anchor_end]
+    ## The same match at any identity the search finds (rules_cfg$pair_evalue), sim_min_len or longer: the 3' end
+    ## of an older relative (end3; class of an Unknown by the 3' end of a LINE, below)
+    end3 <- te_data_mix[lente.x < lente.y & length / lente.x >= rules_cfg$anchor_cover &
+                          length >= rules_cfg$sim_min_len &
+                          pmax(sstart, send) >= lente.y - t3c - rules_cfg$anchor_end,
+                        .(qseqid = te_id(qseqid), sseqid = te_id(sseqid), pident, bitscore)]
     tes[, `:=`(tr3_relatives = 0L, fragment_of = NA_character_)]
     if (nrow(anch) > 0) {
       rel <- anch[, .(n = uniqueN(qseqid)), by = sseqid]
@@ -4054,6 +4060,25 @@ stats_tes <- function(final, genomes, loop2) {
                   reason = paste0(reason, "; class by similarity to {sim_ref}"))]
     }
     lx(paste("Elements classified by similarity to a classified element:", nrow(sim)))
+    # Class by the 3' end of a LINE: an Unknown still without a class that one hit covers over anchor_cover, ending
+    # at the 3' end of a LINE or PLE with a high or low protein call (oriented by it), is a 5' truncated copy of a
+    # relative of that element and takes its class, at any identity the search between elements finds: the place
+    # of the match is the evidence, as for the 3' fragments at anchor_ident, which are contained. The 3' end of
+    # a family too old to have left a whole polymorphic copy has no protein and no element to be a fragment of.
+    # In six Mus musculus genomes a 546 bp Unknown (the 3' end of L1MdV_II at 94%), at 70-73% from the 3' ends
+    # of the L1 of the library, annotated 12.3 Mb of the genome as Unknown.
+    cur <- te_class(tes$name)
+    e3 <- end3[qseqid %in% tes$wid[is.na(tes$partner_type) & cur == "Unknown"] &
+                 sseqid %in% tes$wid[gsub("/.*", "", cur) %in% c("LINE", "PLE") & tes$orientation == "protein" &
+                                       tes$hom_confidence %in% c("high", "low") &
+                                       !startsWith(tes$reason, "LINE: long with little coding")]]
+    e3 <- e3[order(qseqid, -bitscore)][, .SD[1], by = qseqid]
+    if (nrow(e3) > 0) {
+      k <- match(e3$qseqid, tes$wid)
+      tes[k, `:=`(name = paste0(wid, "#", cur[match(e3$sseqid, tes$wid)]), sim_ref = e3$sseqid,
+                  reason = paste0(reason, "; class by the 3' end of {sim_ref}"))]
+    }
+    lx(paste("Unknown elements classified by the 3' end of a LINE or PLE:", nrow(e3)))
     tes[, wid := NULL]
     # SINEs with a tail only at the 5' end are turned so that it is 3' (orientation "tail"), unless oriented by a
     # protein call. Their tails, gaps and alignment follow.
